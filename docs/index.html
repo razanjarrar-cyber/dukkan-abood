@@ -289,12 +289,17 @@ function localStore(){
     async deleteProduct(id){ db.products=db.products.filter(p=>p.id!==id); delete db.costs[id]; save(); emit(); },
     async placeOrder(o){ const id=uid(); db.orders.push({...o,id,createdAt:Date.now(),status:"new"}); save(); emit(); return id; },
     async setStatus(o,status){ const x=db.orders.find(y=>y.id===o.id); if(!x) return;
-      if(status==="done" && x.status!=="done"){ let ct=0; x.items.forEach(it=>{ const c=(db.costs[it.id]||{}).unitCost||0; it.unitCost=c; ct+=c*it.qty; const p=db.products.find(q=>q.id===it.id); if(p) p.stock=Math.max(0,(p.stock||0)-it.qty); }); x.costTotal=r2(ct); x.doneAt=Date.now(); }
-      if(status!=="done" && x.status==="done"){ x.items.forEach(it=>{ const p=db.products.find(q=>q.id===it.id); if(p) p.stock=(p.stock||0)+it.qty; }); delete x.costTotal; delete x.doneAt; }
-      x.status=status; save(); emit(); }
+      if(status===x.status) return; const had=takenOut(x), want=OUT_STATES.includes(status);
+      if(want!==had) x.items.forEach(it=>{ const p=db.products.find(q=>q.id===it.id); if(p) p.stock=want?Math.max(0,(p.stock||0)-it.qty):(p.stock||0)+it.qty; });
+      if(status==="done"){ let ct=0; x.items.forEach(it=>{ const c=(db.costs[it.id]||{}).unitCost||0; it.unitCost=c; ct+=c*it.qty; }); x.costTotal=r2(ct); x.doneAt=Date.now(); }
+      else { delete x.costTotal; delete x.doneAt; }
+      x.stockOut=want; x.status=status; save(); emit(); }
   };
 }
 
+const OUT_STATES=["out","done"];
+// Orders from before stockOut existed: only delivered ones had taken stock.
+const takenOut=o=> o.stockOut!==undefined ? !!o.stockOut : o.status==="done";
 function firebaseStore(){
   firebase.initializeApp(CFG.firebase);
   const auth = firebase.auth(), fs = firebase.firestore();
@@ -324,20 +329,17 @@ function firebaseStore(){
     async setStatus(o,status){
       const ref=fs.collection("orders").doc(o.id);
       if(status===o.status) return;
-      if(o.status==="done" && status!=="done"){
-        return fs.runTransaction(async tx=>{
-          const prods = await Promise.all(o.items.map(it=>tx.get(fs.collection("products").doc(it.id))));
-          prods.forEach((p,i)=>{ if(p.exists) tx.update(p.ref,{stock:(p.data().stock||0)+o.items[i].qty}); });
-          tx.update(ref,{status,costTotal:firebase.firestore.FieldValue.delete(),doneAt:firebase.firestore.FieldValue.delete()});
-        });
-      }
-      if(status!=="done") return ref.update({status});
+      // Stock leaves the shelf when the order goes out for delivery (or is delivered) and comes back if it returns to new/cancelled.
       await fs.runTransaction(async tx=>{
-        const prods = await Promise.all(o.items.map(it=>tx.get(fs.collection("products").doc(it.id))));
-        const costs = await Promise.all(o.items.map(it=>tx.get(fs.collection("costs").doc(it.id))));
-        let ct=0; const items=o.items.map((it,i)=>{ const c=costs[i].exists?(costs[i].data().unitCost||0):0; ct+=c*it.qty; return {...it,unitCost:c}; });
-        prods.forEach((p,i)=>{ if(p.exists) tx.update(p.ref,{stock:Math.max(0,(p.data().stock||0)-o.items[i].qty)}); });
-        tx.update(ref,{status,items,costTotal:r2(ct),doneAt:TS()});
+        const cur = await tx.get(ref); if(!cur.exists) return; const x=cur.data(), its=x.items||[];
+        if(x.status===status) return;
+        const prods = await Promise.all(its.map(it=>tx.get(fs.collection("products").doc(it.id))));
+        const costs = status==="done" ? await Promise.all(its.map(it=>tx.get(fs.collection("costs").doc(it.id)))) : [];
+        const had=takenOut(x), want=OUT_STATES.includes(status), upd={status,stockOut:want};
+        if(want!==had) prods.forEach((p,i)=>{ if(p.exists){ const s=p.data().stock||0; tx.update(p.ref,{stock: want?Math.max(0,s-its[i].qty):s+its[i].qty}); } });
+        if(status==="done"){ let ct=0; upd.items=its.map((it,i)=>{ const c=costs[i].exists?(costs[i].data().unitCost||0):0; ct+=c*it.qty; return {...it,unitCost:c}; }); upd.costTotal=r2(ct); upd.doneAt=TS(); }
+        else if(x.status==="done"){ upd.costTotal=firebase.firestore.FieldValue.delete(); upd.doneAt=firebase.firestore.FieldValue.delete(); }
+        tx.update(ref,upd);
       });
     }
   };
@@ -480,7 +482,7 @@ function renderStock(){
   if(!e){
     const outQ={};
     S.orders.filter(o=>o.status==="out").forEach(o=>(o.items||[]).forEach(it=>outQ[it.id]=(outQ[it.id]||0)+(+it.qty||0)));
-    const shelf=p=>Math.max(0,(p.stock||0)-(outQ[p.id]||0)), low=S.products.filter(p=>shelf(p)<=3);
+    const shelf=p=>p.stock||0, low=S.products.filter(p=>shelf(p)<=3);
     const outN=Object.values(outQ).reduce((a,b)=>a+b,0);
     $("#view").innerHTML=`<div class="row"><h2>البضاعة</h2><button class="cartbtn" data-act="new">+ صنف جديد</button></div>
       ${low.length?`<p class="low">⚠️ ${num(low.length)} أصناف قربت تخلص أو خلصت.</p>`:""}
@@ -801,7 +803,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.26";
+const APP_VERSION="2026-11-28.27";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -878,7 +880,7 @@ document.addEventListener("click", async ev=>{
     if(d.edit){ closeSheet(); S.tab="stock"; const p=S.products.find(x=>x.id===d.edit); S.editing={...blankProduct(),...JSON.parse(JSON.stringify(p)),_cost:unitCost(p.id),_buy:{units:"",packPrice:"",packs:1}}; window.scrollTo(0,0); return render(); }
     if(d.emoji){ readProductForm(); S.editing.emoji=S.editing.emoji===d.emoji?"":d.emoji; return renderStock(); }
     if(d.delimg!==undefined){ readProductForm(); S.editing.images.splice(+d.delimg,1); return renderStock(); }
-    if(d.status){ const [id,st]=d.status.split(":"); const o=S.orders.find(x=>x.id===id), prev=o.status; t.disabled=true; await store.setStatus({...o},st); return toast({new:"رجع جديد",out:"طلع للتوصيل",done:"وصل ✅ وانخصم من المخزون",cancel:"انلغى الطلب"}[st]+(prev==="done"&&st!=="done"?" ورجعت الكمية للمخزون":"")); }
+    if(d.status){ const [id,st]=d.status.split(":"); const o=S.orders.find(x=>x.id===id), wasOut=takenOut(o); t.disabled=true; await store.setStatus({...o},st); return toast({new:"رجع جديد",out:"طلع للتوصيل وانخصم من المخزون",done:"وصل ✅",cancel:"انلغى الطلب"}[st]+(wasOut&&!OUT_STATES.includes(st)?" ورجعت الكمية للمخزون":"")); }
     if(d.endoffer){ const p=S.products.find(x=>x.id===d.endoffer); const {id,...rest}=p; await store.saveProduct({id,...rest,offer:null}); return toast("وقّفنا العرض"); }
     if(d.delcat!==undefined){ const s={...S.settings,categories:S.settings.categories.filter((_,i)=>i!==+d.delcat)}; return store.saveSettings(s); }
     if(d.deltag!==undefined){ const s={...S.settings,tags:S.settings.tags.filter((_,i)=>i!==+d.deltag)}; return store.saveSettings(s); }

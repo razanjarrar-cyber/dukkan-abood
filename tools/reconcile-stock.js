@@ -1,4 +1,4 @@
-// One-off stock reconciliation: stock = purchased units - units in delivered (done) orders.
+// One-off stock reconciliation: stock = purchased units - units in orders that took stock (out for delivery or delivered).
 // Products with no purchase history are reported and left unchanged.
 // Usage: node reconcile-stock.js [--apply]
 const admin = require("firebase-admin");
@@ -11,7 +11,7 @@ const apply = process.argv.includes("--apply");
   const sold = {};
   const byStatus = {};
   orders.forEach(d => { const o = d.data(); byStatus[o.status] = (byStatus[o.status] || 0) + 1;
-    if (o.status !== "done") return;
+    if (!(o.stockOut !== undefined ? o.stockOut : o.status === "done")) return; // stock taken (out for delivery or delivered)
     for (const it of o.items || []) sold[it.id] = (sold[it.id] || 0) + (+it.qty || 0); });
   console.log("orders by status:", JSON.stringify(byStatus));
   const batch = db.batch(); let changes = 0;

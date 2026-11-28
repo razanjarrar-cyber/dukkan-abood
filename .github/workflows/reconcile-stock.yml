@@ -6,6 +6,10 @@ on:
         description: "Write the corrected stock (otherwise dry run)"
         type: boolean
         default: false
+      script:
+        description: "Script in tools/ to run"
+        type: string
+        default: reconcile-stock.js
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -20,4 +24,4 @@ jobs:
         run: |
           printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
-      - run: cd tools && npm i --no-save --silent firebase-admin@12 && node reconcile-stock.js ${{ inputs.apply && '--apply' || '' }}
+      - run: cd tools && npm i --no-save --silent firebase-admin@12 && node ${{ inputs.script || 'reconcile-stock.js' }} ${{ inputs.apply && '--apply' || '' }}
