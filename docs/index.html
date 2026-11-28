@@ -236,7 +236,7 @@ const DEFAULT_SETTINGS = {
 };
 
 /* ---------------- storage: Firebase when configured, otherwise demo on this device ---------------- */
-const toEmail = n => { n=String(n||"").trim().toLowerCase(); return n.includes("@") ? n : n+"@"+(CFG.adminDomain||"dukkan.app"); };
+const toEmail = n => { n=String(n||"").replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,"").toLowerCase(); return n.includes("@") ? n : n+"@"+(CFG.adminDomain||"dukkan.app"); };
 const isAdminEmail = e => !!e && (CFG.adminEmails||[]).map(x=>x.toLowerCase()).includes(String(e).toLowerCase());
 const store = (CFG.firebase && window.firebase) ? firebaseStore() : localStore();
 
@@ -593,6 +593,7 @@ function renderSheet(){
         <label for="ae">اسم المستخدم<input id="ae" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="abood"></label>
         <label for="ap">كلمة السر<input id="ap" type="password" dir="ltr" autocomplete="current-password"></label>
         <button class="primary" type="submit">دخول</button>
+        <div id="aerr" class="out" role="alert" style="font-size:.95rem"></div>
         ${store.demo?'<div class="demo">نسخة تجريبية: المستخدم abood وكلمة السر 1234. البيانات محفوظة على هذا الجهاز بس، لحد ما نوصل Firebase.</div>':""}
       </form>`;
   }
@@ -724,13 +725,14 @@ document.addEventListener("submit", async ev=>{
       const me={name:$("#cn").value.trim(),phone:$("#cp").value.trim(),address:$("#ca").value.trim()}; LS.set("dukkan-me",me);
       const o={uid:S.user.uid,...me,note:$("#cnote").value.trim(),items:lines.map(l=>({id:l.id,name:l.name,price:l.unit,qty:l.qty})),total:cartTotal()};
       btn.disabled=true; await store.placeOrder(o); S.cart={}; saveCart(); S.tab="mine"; render(); return openSheet({kind:"sent"}); }
-  }catch(err){ if(btn) btn.disabled=false; toast(arabicError(err)); }
+  }catch(err){ if(btn) btn.disabled=false; toast(arabicError(err)); const ae=$("#aerr"); if(f.id==="aform"&&ae) ae.textContent=arabicError(err)+" ("+((err&&err.code)||"?")+" · "+toEmail($("#ae").value)+")"; }
 });
 function arabicError(err){
   const c=(err&&err.code)||"";
   if(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(c)) return "اسم المستخدم أو كلمة السر مش صح";
   if(/permission-denied/.test(c)) return "هالحساب مش حساب صاحب الدكان";
-  if(/admin-restricted|operation-not-allowed/.test(c)) return "لازم تفعّل الدخول المجهول (Anonymous) بإعدادات Firebase";
+  if(/admin-restricted|operation-not-allowed/.test(c)) return "طريقة الدخول هاي مش مفعلة بإعدادات Firebase";
+  if(/too-many-requests/.test(c)) return "محاولات كثير، استنى شوي وجرب";
   if(/network|unavailable/.test(c)) return "ما في نت. جرب كمان شوي";
   if(/invalid-argument|too-large|exceeds/.test(c+((err&&err.message)||""))) return "الصور كبيرة كثير، احذف وحدة وجرب";
   return "صار خطأ: "+((err&&err.message)||err);
