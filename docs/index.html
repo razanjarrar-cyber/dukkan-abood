@@ -191,6 +191,7 @@ td.num,th.num{text-align:end}
 .low{color:var(--warn);font-weight:700}
 .adminlink{font-size:.85rem}
 .price{white-space:nowrap}
+input[type=number],input[type=tel]{direction:ltr;text-align:right}
 .order.o-new{border-inline-start-color:var(--sun)}
 .order.o-done{border-inline-start-color:var(--ok)}
 </style>
@@ -480,6 +481,15 @@ function renderStock(){
         ${e.id?(e.confirmDel?`<button type="button" class="danger" data-act="del-yes">أكيد، احذفه</button>`:`<button type="button" class="danger" data-act="del">احذف الصنف</button>`):""}</div>
     </form>`;
 }
+function updateCalc(){
+  const e=S.editing; if(!e) return; const b=e._buy, units=(+b.units||0)*(+b.packs||0);
+  const packUnit=(+b.units>0&&b.packPrice!==""&&+b.packPrice>=0)?(+b.packPrice)/(+b.units):null;
+  const newCost=packUnit==null?e._cost:((e.stock||0)+units>0?((e.stock||0)*e._cost+units*packUnit)/((e.stock||0)+units):packUnit);
+  const margin=(+e.price||0)-newCost, c=$("#calc"), m=$("#marginline");
+  if(c) c.innerHTML = packUnit==null ? "اكتب عدد الحبات وسعر العلبة وأنا بحسب تكلفة الحبة."
+    : `تكلفة الحبة من هالشراء: <b>${money(packUnit)}</b>. رح نضيف <b>${num(units)}</b> حبة للمخزون.${(e.stock||0)>0&&e._cost?` التكلفة الجديدة (متوسط مع الموجود): <b>${money(newCost)}</b>.`:""}`;
+  if(m){ m.className="margin "+(margin>0?"good":"bad"); m.textContent = newCost>0&&+e.price>0 ? `الربح بكل حبة: ${money(margin)} (${num(Math.round(margin/(+e.price)*100))}٪)` : ""; }
+}
 function readProductForm(){
   const e=S.editing, v=id=>($("#"+id)||{}).value;
   e.name=(v("pn")||"").trim(); e.desc=(v("pd")||"").trim(); e.cat=v("pc")||""; e.price=v("pp"); e.stock=+v("ps")||0; e._cost=+v("pk")||0;
@@ -643,7 +653,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.4";
+const APP_VERSION="2026-11-28.5";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- images ---------------- */
@@ -655,9 +665,7 @@ function shrink(file){ return new Promise((res,rej)=>{ const fr=new FileReader()
 document.addEventListener("input", ev=>{
   if(ev.target.id==="q"){ S.q=ev.target.value; const pos=ev.target.selectionStart; renderShop(); const q=$("#q"); q.focus(); q.setSelectionRange(pos,pos); }
   if(S.editing && ["bu","bp","bk","pp","ps","pk"].includes(ev.target.id)){
-    readProductForm(); const id=ev.target.id, pos=ev.target.selectionStart;
-    if(["bu","bp","bk"].includes(id)) renderStock(); else { renderStock(); }
-    const el=$("#"+id); el.focus(); try{ el.setSelectionRange(pos,pos); }catch(e){}
+    readProductForm(); updateCalc();
   }
   if(ev.target.id==="opick"||ev.target.id==="oprice"){ const p=S.products.find(x=>x.id===$("#opick").value), op=+$("#oprice").value; S.offerPick=$("#opick").value;
     $("#ohint").textContent = p&&op ? `الخصم ${money(p.price-op)} · الربح بالحبة ${money(op-unitCost(p.id))}` : ""; }
