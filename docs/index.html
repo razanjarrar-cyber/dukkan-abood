@@ -267,7 +267,7 @@ function localStore(){
     async saveProduct(p, cost){ const id=p.id||uid(); const {id:_,...data}=p; const i=db.products.findIndex(x=>x.id===id);
       if(i>=0) db.products[i]={id,...data}; else db.products.push({id,...data}); if(cost) db.costs[id]=cost; save(); emit(); return id; },
     async deleteProduct(id){ db.products=db.products.filter(p=>p.id!==id); delete db.costs[id]; save(); emit(); },
-    async placeOrder(o){ db.orders.push({...o,id:uid(),createdAt:Date.now(),status:"new"}); save(); emit(); },
+    async placeOrder(o){ const id=uid(); db.orders.push({...o,id,createdAt:Date.now(),status:"new"}); save(); emit(); return id; },
     async setStatus(o,status){ const x=db.orders.find(y=>y.id===o.id); if(!x) return;
       if(status==="done" && x.status!=="done"){ let ct=0; x.items.forEach(it=>{ const c=(db.costs[it.id]||{}).unitCost||0; it.unitCost=c; ct+=c*it.qty; const p=db.products.find(q=>q.id===it.id); if(p) p.stock=Math.max(0,(p.stock||0)-it.qty); }); x.costTotal=r2(ct); x.doneAt=Date.now(); }
       x.status=status; save(); emit(); }
@@ -297,7 +297,7 @@ function firebaseStore(){
     async saveProduct(p,cost){ const {id,...data}=p; const ref = id ? fs.collection("products").doc(id) : fs.collection("products").doc();
       const b=fs.batch(); b.set(ref,data); if(cost) b.set(fs.collection("costs").doc(ref.id),cost); await b.commit(); return ref.id; },
     async deleteProduct(id){ const b=fs.batch(); b.delete(fs.collection("products").doc(id)); b.delete(fs.collection("costs").doc(id)); await b.commit(); },
-    async placeOrder(o){ await fs.collection("orders").add({...o,status:"new",createdAt:TS()}); },
+    async placeOrder(o){ const r=await fs.collection("orders").add({...o,status:"new",createdAt:TS()}); return r.id; },
     async setStatus(o,status){
       const ref=fs.collection("orders").doc(o.id);
       if(status!=="done" || o.status==="done") return ref.update({status});
@@ -412,11 +412,11 @@ function renderOrders(){
   const fmt=t=>new Date(t).toLocaleString("ar",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
   const openOrders=list.filter(o=>o.status==="new"||o.status==="out");
   $("#view").innerHTML=`<h2>${u.admin?"الطلبات":"طلباتي"}</h2>
-    ${u.admin?notifyBanner():""}${u.admin?`<p class="muted">${openOrders.length?`في ${num(openOrders.length)} طلب بحاجة لتوصيل.`:"كل الطلبات وصلت."}</p>`:""}
+    ${u.admin?notifyBanner():""}${u.admin?`<button class="primary" style="margin-bottom:10px" data-act="pos">🏪 سجّل بيع مباشر</button>`:""}${u.admin?`<p class="muted">${openOrders.length?`في ${num(openOrders.length)} طلب بحاجة لتوصيل.`:"كل الطلبات وصلت."}</p>`:""}
     ${list.length?`<div class="list">${list.map(o=>`
       <div class="order o-${o.status}">
         <div class="row"><b>${u.admin?esc(o.name):"طلب"} · ${fmt(o.createdAt)}</b><span class="pill ${o.status}">${STATUS[o.status]}</span></div>
-        ${u.admin?`<div class="muted">📞 <span dir="ltr">${esc(o.phone)}</span> · 📍 ${esc(o.address)}</div>`:""}
+        ${u.admin?(o.inPerson?`<div class="muted">🏪 بيع مباشر بالدكان</div>`:`<div class="muted">📞 <span dir="ltr">${esc(o.phone)}</span> · 📍 ${esc(o.address)}</div>`):""}
         <div>${o.items.map(i=>`${esc(i.name)} ×${num(i.qty)}`).join("، ")}</div>
         ${o.note?`<div class="muted">ملاحظة: ${esc(o.note)}</div>`:""}
         <div class="row"><span class="price">${money(o.total)}</span>
@@ -607,6 +607,15 @@ function renderSheet(){
   } else if(sh.kind==="sent"){
     h=`<div class="hello"><div class="big">🎉</div><h2>وصل طلبك لعبود</h2><p>عبود وصله إشعار بالطلب، ورح يجهزه ويوصله. بتقدر تتابع حالة الطلب من "طلباتي".</p></div>
       <button class="primary" data-act="close">تمام</button>`;
+  } else if(sh.kind==="pos"){
+    const items=S.products.filter(p=>p.active!==false||sh.cart[p.id]), lines=items.filter(p=>sh.cart[p.id]), total=r2(lines.reduce((a,p)=>a+priceOf(p)*sh.cart[p.id],0));
+    h=`<div class="row"><h2>بيع مباشر 🏪</h2><button class="ghost" data-act="close">سكّر</button></div>
+      <p class="muted" style="margin-top:0">لزبون اشترى منك بالدكان. بينخصم من المخزون وبينحسب بالتقارير.</p>
+      <label for="posn">اسم الزبون (اختياري)<input id="posn" value="${esc(sh.name||"")}" placeholder="زبون بالدكان"></label>
+      ${items.map(p=>`<div class="line"><span class="thumb">${pic(p)}</span><div class="nm"><b>${esc(p.name)}</b><div class="muted">${money(priceOf(p))} · المخزون ${num(p.stock||0)}</div></div>
+        <div class="qty"><button data-posdec="${p.id}" aria-label="أنقص">−</button><b style="min-width:20px;text-align:center">${num(sh.cart[p.id]||0)}</b><button data-posinc="${p.id}" aria-label="زيد" ${(sh.cart[p.id]||0)>=(p.stock||0)?"disabled":""}>+</button></div></div>`).join("")||'<div class="empty">ما في بضاعة.</div>'}
+      <div class="total"><span>المجموع</span><span>${money(total)}</span></div>
+      <button class="primary" data-act="possave" ${lines.length?"":"disabled"}>سجّل البيع</button>`;
   } else if(sh.kind==="admin"){
     h=`<div class="row"><h2>دخول صاحب الدكان</h2><button class="ghost" data-act="close">سكّر</button></div>
       <form class="panel" id="aform" style="padding:0">
@@ -654,7 +663,7 @@ async function notifyOrder(o,test){
 }
 function checkNewOrders(list, first){
   const seen=new Set(LS.get(SEEN_KEY,[]));
-  const fresh=list.filter(o=>o.status==="new" && !seen.has(o.id));
+  const fresh=list.filter(o=>o.status==="new" && !o.inPerson && !seen.has(o.id));
   if(!first) fresh.forEach(o=>notifyOrder(o));
   else if(fresh.length) toast("🛵 عندك "+num(fresh.length)+" طلب جديد");
   LS.set(SEEN_KEY, list.slice(0,300).map(o=>o.id));
@@ -663,7 +672,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.8";
+const APP_VERSION="2026-11-28.9";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -720,6 +729,8 @@ document.addEventListener("click", async ev=>{
     if(d.cat!==undefined){ S.cat=d.cat; return render(); }
     if(d.tag!==undefined){ S.tag=S.tag===d.tag?"":d.tag; return render(); }
     if(d.period){ S.period=d.period; return render(); }
+    if(d.posinc||d.posdec){ const sh=S.sheet, id=d.posinc||d.posdec, p=S.products.find(x=>x.id===id); sh.name=($("#posn")||{}).value||sh.name;
+      sh.cart[id]=Math.max(0,Math.min((sh.cart[id]||0)+(d.posinc?1:-1), p?p.stock||0:0)); if(!sh.cart[id]) delete sh.cart[id]; return renderSheet(); }
     if(d.inc||d.dec){ const id=d.inc||d.dec, p=S.products.find(x=>x.id===id); if(d.inc&&p&&(S.cart[id]||0)>=p.stock) return toast("ما في كمية أكثر من هيك"); S.cart[id]=Math.min((S.cart[id]||0)+(d.inc?1:-1), p?p.stock:0); if(S.cart[id]<=0) delete S.cart[id]; saveCart(); return render(); }
     if(d.edit){ closeSheet(); S.tab="stock"; const p=S.products.find(x=>x.id===d.edit); S.editing={...blankProduct(),...JSON.parse(JSON.stringify(p)),_cost:unitCost(p.id),_buy:{units:"",packPrice:"",packs:1}}; window.scrollTo(0,0); return render(); }
     if(d.emoji){ readProductForm(); S.editing.emoji=S.editing.emoji===d.emoji?"":d.emoji; return renderStock(); }
@@ -738,6 +749,13 @@ document.addEventListener("click", async ev=>{
       case "dismissNew": markNewSeen(); return render();
       case "notifyBuyer": LS.set("dukkan-notif-asked",true); await askNotify(); return render();
       case "noNotify": LS.set("dukkan-notif-asked",true); return render();
+      case "pos": return openSheet({kind:"pos",cart:{},name:""});
+      case "possave": { const sh=S.sheet; sh.name=($("#posn").value||"").trim();
+        const lines=S.products.filter(p=>sh.cart[p.id]).map(p=>({id:p.id,name:p.name,price:priceOf(p),qty:Math.min(sh.cart[p.id],p.stock||0)})).filter(l=>l.qty>0);
+        if(!lines.length) return toast("اختار أصناف أول");
+        t.disabled=true; const o={uid:S.user.uid,name:sh.name||"زبون بالدكان",phone:"",address:"بالدكان",note:"",inPerson:true,items:lines,total:r2(lines.reduce((a,l)=>a+l.price*l.qty,0))};
+        const id=await store.placeOrder(o); { const seen=LS.get(SEEN_KEY,[]); seen.unshift(id); LS.set(SEEN_KEY,seen.slice(0,300)); }
+        await store.setStatus({...o,id,status:"new"},"done"); closeSheet(); render(); return toast("انسجل البيع ✅ "+money(o.total)); }
       case "offersOnly": S.offersOnly=!S.offersOnly; return render();
       case "new": S.editing=blankProduct(); return render();
       case "cancel": S.editing=null; return render();
