@@ -505,7 +505,8 @@ function renderStock(){
       ${S.settings.categories.length?"":'<div class="muted" style="font-size:.85rem;margin-top:-6px">أضف أنواع من الإعدادات.</div>'}
       <div><b style="font-size:.95rem">التصنيفات</b><div class="checks">${S.settings.tags.map(t=>`<label><input type="checkbox" name="ptag" value="${esc(t.name)}" ${e.tags.includes(t.name)?"checked":""}> ${esc(t.emoji)} ${esc(t.name)}</label>`).join("")||'<span class="muted">أضف تصنيفات من الإعدادات.</span>'}</div></div>
 
-      <fieldset><legend>شراء بضاعة (يحسب التكلفة لحاله)</legend>
+      ${e.id?purchasesHTML(e.id):""}
+      <fieldset><legend>إضافة مخزون جديد (بيحسب التكلفة لحاله)</legend>
         <div class="two">
           <label for="bu">كم حبة بالعلبة؟<input id="bu" type="number" min="1" inputmode="numeric" value="${esc(b.units)}" placeholder="12"></label>
           <label for="bp">سعر العلبة (₪)<input id="bp" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(b.packPrice)}" placeholder="10"></label>
@@ -534,6 +535,19 @@ function renderStock(){
       <div class="actions"><button type="button" class="ghost" data-act="cancel">رجوع</button>
         ${e.id?(e.confirmDel?`<button type="button" class="danger" data-act="del-yes">أكيد، احذفه</button>`:`<button type="button" class="danger" data-act="del">احذف الصنف</button>`):""}</div>
     </form>`;
+}
+function purchasesHTML(id){
+  const list=((S.costs[id]||{}).purchases||[]);
+  if(!list.length) return `<div class="muted" style="font-size:.9rem">ما في مشتريات مسجلة لهالصنف لسا.</div>`;
+  const fmtD=d=>{ try{ return new Date(d+"T12:00").toLocaleDateString("ar",{day:"numeric",month:"long",year:"numeric"}); }catch(e){ return d; } };
+  const units=list.reduce((a,x)=>a+(+x.units||0)*(+x.packs||1),0), spent=list.reduce((a,x)=>a+(+x.packPrice||0)*(+x.packs||1),0);
+  return `<div><b style="font-size:.95rem">المشتريات</b><div class="list" style="margin-top:6px">${list.map((x,i)=>`
+    <div class="item" style="background:var(--bg);flex-wrap:wrap;gap:4px 12px">
+      <div class="nm"><b>${i===0?"أول شراء":"شراء"} · ${fmtD(x.date)}</b>
+        <div class="muted" style="font-size:.9rem">${num(x.packs||1)} علبة × ${money(x.packPrice)} · ${num(x.units)} حبة بالعلبة</div></div>
+      <div style="text-align:end"><b>${num((+x.units||0)*(+x.packs||1))}</b> حبة<div class="muted" style="font-size:.85rem">${money(x.unitCost)} للحبة · المجموع ${money((+x.packPrice||0)*(+x.packs||1))}</div></div>
+    </div>`).join("")}</div>
+    ${list.length>1?`<div class="muted" style="font-size:.85rem;margin-top:4px">المجموع: ${num(units)} حبة بـ ${money(spent)}</div>`:""}</div>`;
 }
 function updateCalc(){
   const e=S.editing; if(!e) return; const b=e._buy, units=(+b.units||0)*(+b.packs||0);
@@ -671,7 +685,7 @@ function renderSheet(){
       ${(p.tags||[]).length?`<div class="tags" style="margin-top:8px">${p.tags.map(t=>`<span class="tag">${esc(tagEmoji(t))} ${esc(t)}</span>`).join("")}</div>`:""}
       ${p.desc?`<p>${esc(p.desc)}</p>`:""}
       <div class="total"><span>${offerOn(p)?esc(p.offer.label||"عرض"):"السعر"}</span><span>${money(priceOf(p))}${offerOn(p)?` <s class="muted" style="font-weight:400">${money(p.price)}</s>`:""}</span></div>
-      ${S.user.admin?`<button class="primary" data-edit="${p.id}">تعديل الصنف</button>`:inStock(p)?`${bestIds().includes(p.id)?`<p class="low" style="color:var(--accent)">⭐ الأكثر طلبا</p>`:""}${lowStock(p)?`<p class="low">قارب على الانتهاء، الحق حالك</p>`:""}<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}`;
+      ${S.user.admin?`<div class="muted" style="margin-bottom:8px">المخزون الحالي: <b>${num(p.stock||0)}</b> حبة · تكلفة الحبة ${money(unitCost(p.id))}</div>${purchasesHTML(p.id)}<button class="primary" data-edit="${p.id}" style="margin-top:10px">تعديل الصنف / إضافة مخزون</button>`:inStock(p)?`${bestIds().includes(p.id)?`<p class="low" style="color:var(--accent)">⭐ الأكثر طلبا</p>`:""}${lowStock(p)?`<p class="low">قارب على الانتهاء، الحق حالك</p>`:""}<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}`;
   } else if(sh.kind==="cart"){ const lines=cartLines();
     h=`<div class="row"><h2>السلة 🛒</h2><button class="ghost" data-act="close">سكّر</button></div>
       ${lines.length?lines.map(l=>`<div class="line"><span class="thumb">${pic(l)}</span><div class="nm"><b>${esc(l.name)}</b><div class="muted">${money(l.unit)}</div></div>
@@ -782,7 +796,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.20";
+const APP_VERSION="2026-11-28.21";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
