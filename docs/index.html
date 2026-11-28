@@ -759,7 +759,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.18";
+const APP_VERSION="2026-11-28.19";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -916,6 +916,25 @@ store.onUser(u => {
 
 }
 start();
+
+/* ---------------- phone Back button: go back inside the app ---------------- */
+if(window.DUKKAN_HOSTED && history.pushState){
+  // Chrome ignores history entries added without a tap, so add the guard entry on the first touch.
+  try{ history.replaceState({dukkan:"root"},""); }catch(e){}
+  const guard=()=>{ try{ if(!history.state||history.state.dukkan!=="app") history.pushState({dukkan:"app"},""); }catch(e){} };
+  document.addEventListener("pointerdown", guard, {once:true, capture:true});
+  window.addEventListener("popstate", ()=>{
+    const home = S.user&&S.user.admin ? "orders" : "shop";
+    let handled=true;
+    if(S.sheet) closeSheet();
+    else if(S.editing){ S.editing=null; render(); }
+    else if(S.tab!==home){ S.tab=home; window.scrollTo(0,0); render(); }
+    else if(S.q||S.cat||S.tag||S.offersOnly||S.newOnly){ S.q=""; S.cat=""; S.tag=""; S.offersOnly=false; S.newOnly=false; render(); }
+    else handled=false;
+    if(handled){ try{ history.pushState({dukkan:"app"},""); }catch(e){} }
+    else if(history.state&&history.state.dukkan==="root") history.back();
+  });
+}
 
 /* ---------------- install as app ---------------- */
 let deferred=null;
