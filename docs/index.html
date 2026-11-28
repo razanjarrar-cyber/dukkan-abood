@@ -590,10 +590,10 @@ function renderSheet(){
   } else if(sh.kind==="admin"){
     h=`<div class="row"><h2>دخول صاحب الدكان</h2><button class="ghost" data-act="close">سكّر</button></div>
       <form class="panel" id="aform" style="padding:0">
-        <label for="ae">اسم المستخدم<input id="ae" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="abood"></label>
+        <label for="ae">اسم المستخدم<input id="ae" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="abood" value="${esc(sh.name||"")}"></label>
         <label for="ap">كلمة السر<input id="ap" type="password" dir="ltr" autocomplete="current-password"></label>
         <button class="primary" type="submit">دخول</button>
-        <div id="aerr" class="out" role="alert" style="font-size:.95rem"></div>
+        <div id="aerr" class="out" role="alert" style="font-size:.95rem">${esc(sh.err||"")}</div>
         <div class="muted" style="font-size:.75rem;text-align:center">نسخة ${APP_VERSION}</div>
         ${store.demo?'<div class="demo">نسخة تجريبية: المستخدم abood وكلمة السر 1234. البيانات محفوظة على هذا الجهاز بس، لحد ما نوصل Firebase.</div>':""}
       </form>`;
@@ -643,7 +643,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.3";
+const APP_VERSION="2026-11-28.4";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- images ---------------- */
@@ -722,14 +722,14 @@ document.addEventListener("submit", async ev=>{
       const {id,...rest}=p; btn.disabled=true; await store.saveProduct({id,...rest,offer:{price:op,until:$("#ountil").value||"",label:$("#olabel").value.trim()||"عرض"}});
       S.offerPick=""; render(); return toast("العرض شغّال 🔥"); }
     if(f.id==="sform"){ btn.disabled=true; await store.saveSettings({...S.settings,whatsapp:$("#swa").value.trim()}); btn.disabled=false; return toast("انحفظ الرقم"); }
-    if(f.id==="aform"){ btn.disabled=true; await store.adminSignIn($("#ae").value,$("#ap").value);
+    if(f.id==="aform"){ S.sheet.name=$("#ae").value; S.sheet.err=""; btn.disabled=true; await store.adminSignIn($("#ae").value,$("#ap").value);
       if(!store.demo && !isAdminEmail(toEmail($("#ae").value))){ await store.signOut(); throw {code:"not-admin"}; }
       closeSheet(); return toast("أهلا عبود 👑"); }
     if(f.id==="cform"){ const lines=cartLines(); if(!lines.length) return closeSheet();
       const me={name:$("#cn").value.trim(),phone:$("#cp").value.trim(),address:$("#ca").value.trim()}; LS.set("dukkan-me",me);
       const o={uid:S.user.uid,...me,note:$("#cnote").value.trim(),items:lines.map(l=>({id:l.id,name:l.name,price:l.unit,qty:l.qty})),total:cartTotal()};
       btn.disabled=true; await store.placeOrder(o); S.cart={}; saveCart(); S.tab="mine"; render(); return openSheet({kind:"sent"}); }
-  }catch(err){ if(btn) btn.disabled=false; toast(arabicError(err)); const ae=$("#aerr"); if(f.id==="aform"&&ae) ae.textContent=arabicError(err)+" ("+((err&&err.code)||"?")+" · "+toEmail($("#ae").value)+")"; }
+  }catch(err){ if(btn) btn.disabled=false; toast(arabicError(err)); if(f.id==="aform"&&S.sheet&&S.sheet.kind==="admin"){ S.sheet.err=arabicError(err)+" ("+((err&&err.code)||"?")+" · "+toEmail(S.sheet.name||"")+")"; renderSheet(); } }
 });
 function arabicError(err){
   const c=(err&&err.code)||"";
