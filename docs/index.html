@@ -598,7 +598,9 @@ function renderReports(){
   const now=new Date(), start={today:new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime(),
     week:now.getTime()-6*86400000, month:new Date(now.getFullYear(),now.getMonth(),1).getTime(), all:0}[S.period];
   const done=S.orders.filter(o=>o.status==="done" && (o.doneAt||o.createdAt)>=start);
-  const sales=done.reduce((a,o)=>a+o.total,0), cost=done.reduce((a,o)=>a+(o.costTotal||0),0), profit=sales-cost;
+  const sales=done.reduce((a,o)=>a+o.total,0), cost=done.reduce((a,o)=>a+(o.costTotal||0),0);
+  const exps=expensesList().map((x,i)=>({...x,i})).filter(x=>dayStart(x.date)>=new Date(new Date(start).toDateString()).getTime()).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  const expT=exps.reduce((a,x)=>a+(+x.amount||0),0), gross=sales-cost, profit=gross-expT;
   const by={}; done.forEach(o=>o.items.forEach(i=>{ const x=by[i.id]||(by[i.id]={name:i.name,qty:0,sales:0,cost:0}); x.qty+=i.qty; x.sales+=i.price*i.qty; x.cost+=(i.unitCost||0)*i.qty; }));
   const rows=Object.values(by).sort((a,b)=>(b.sales-b.cost)-(a.sales-a.cost));
   const stockValue=S.products.reduce((a,p)=>a+(p.stock||0)*unitCost(p.id),0), stockSale=S.products.reduce((a,p)=>a+(p.stock||0)*priceOf(p),0);
@@ -608,11 +610,21 @@ function renderReports(){
     <div class="stats">
       <div class="stat"><b>${money(sales)}</b>المبيعات</div>
       <div class="stat"><b>${money(cost)}</b>التكلفة</div>
-      <div class="stat profit"><b>${money(profit)}</b>صافي الربح</div>
+      <div class="stat"><b>${money(gross)}</b>ربح البيع</div>
+      <div class="stat"><b style="${expT?"color:var(--bad)":""}">${money(expT)}</b>المصاريف</div>
+      <div class="stat profit"><b style="${profit<0?"color:var(--bad)":""}">${money(profit)}</b>صافي الربح</div>
       <div class="stat"><b>${sales?num(Math.round(profit/sales*100))+"٪":"–"}</b>نسبة الربح</div>
       <div class="stat"><b>${num(done.length)}</b>طلبات وصلت</div>
     </div>
-    <p class="muted" style="font-size:.9rem">بنحسب بس الطلبات اللي وصلت للزبون، بتكلفة الحبة وقت التسليم.</p>
+    <p class="muted" style="font-size:.9rem">بنحسب بس الطلبات اللي وصلت للزبون، بتكلفة الحبة وقت التسليم. صافي الربح = ربح البيع − المصاريف.</p>
+    <h2>المصاريف</h2>
+    <form class="panel" id="expform">
+      <label for="exd">شو المصروف<input id="exd" required placeholder="مثلا: أكياس، مواصلات، كهربا"></label>
+      <div class="two"><label for="exa">المبلغ (₪)<input id="exa" type="number" min="0" step="0.5" required inputmode="decimal"></label>
+        <label for="ext">التاريخ<input id="ext" type="date" value="${todayStr()}"></label></div>
+      <button class="primary" type="submit">أضف المصروف</button>
+    </form>
+    ${exps.length?`<div class="listedit" style="margin-top:8px">${exps.map(x=>`<div class="li"><span>${esc(x.desc)} <span class="muted" style="font-size:.85rem">· ${esc(x.date||"")}</span></span><b class="price">${money(x.amount)}</b>${S.confirmExp===x.i?`<button data-delexp="${x.i}">أكيد</button><button style="color:var(--fg)" data-act="nodelexp">لا</button>`:`<button data-askdelexp="${x.i}">حذف</button>`}</div>`).join("")}</div>`:'<div class="muted" style="margin-top:8px">ما في مصاريف بهالفترة.</div>'}
     <h2>الأكثر والأقل مبيعا</h2>
     ${(()=>{ const rank=S.products.map(p=>({p,qty:(by[p.id]||{}).qty||0,sales:(by[p.id]||{}).sales||0})).sort((a,b)=>b.qty-a.qty||b.sales-a.sales);
       if(!rank.length) return '<div class="empty">ما في أصناف.</div>';
@@ -632,14 +644,17 @@ function renderReports(){
 
 /* ----- capital / cash box ----- */
 const finance = () => S.costs._finance || {};
+const expensesList = () => finance().expenses || [];
+const dayStart = d => { const t=d?new Date(d+"T00:00:00").getTime():0; return isFinite(t)?t:0; };
 const purchSpent = list => (list||[]).reduce((a,x)=>a+(+x.packPrice||0)*(+x.packs||1),0);
 function cashBox(){
   const f=finance(), capital=+f.capital||0;
   const spent=Object.entries(S.costs).filter(([k])=>k!=="_finance").reduce((a,[,c])=>a+purchSpent(c.purchases),0)+(+f.archivedSpent||0);
   const sales=S.orders.filter(o=>o.status==="done").reduce((a,o)=>a+(o.total||0),0);
   const stockValue=S.products.reduce((a,p)=>a+(p.stock||0)*unitCost(p.id),0);
-  const cash=capital+sales-spent, worth=cash+stockValue;
-  return {capital,spent,sales,cash,stockValue,worth,gain:worth-capital,set:f.capital!=null};
+  const expenses=expensesList().reduce((a,x)=>a+(+x.amount||0),0);
+  const cash=capital+sales-spent-expenses, worth=cash+stockValue;
+  return {capital,spent,sales,expenses,cash,stockValue,worth,gain:worth-capital,set:f.capital!=null};
 }
 function capitalHTML(){
   const c=cashBox();
@@ -649,11 +664,12 @@ function capitalHTML(){
       <div class="stat"><b>${money(c.capital)}</b>رأس المال</div>
       <div class="stat"><b>${money(c.spent)}</b>اشتريت بضاعة بـ</div>
       <div class="stat"><b>${money(c.sales)}</b>بعت بـ (طلبات وصلت)</div>
+      <div class="stat"><b>${money(c.expenses)}</b>المصاريف</div>
       <div class="stat ${c.cash<0?"":"profit"}"><b style="${c.cash<0?"color:var(--bad)":""}">${money(c.cash)}</b>بالصندوق هلأ</div>
       <div class="stat"><b>${money(c.stockValue)}</b>بضاعة بالرفوف (بالتكلفة)</div>
       <div class="stat profit"><b style="${c.gain<0?"color:var(--bad)":""}">${money(c.gain)}</b>الربح على رأس المال${c.capital?` (${num(Math.round(c.gain/c.capital*100))}٪)`:""}</div>
     </div>
-    <p class="muted" style="font-size:.9rem">الصندوق = رأس المال + المبيعات − اللي اشتريت فيه بضاعة. الربح = الصندوق + قيمة البضاعة بالرفوف − رأس المال.${c.cash<0?` <b style="color:var(--bad)">الصندوق بالسالب: يعني اشتريت بضاعة بأكثر من رأس المال والمبيعات.</b>`:""}</p>`;
+    <p class="muted" style="font-size:.9rem">الصندوق = رأس المال + المبيعات − اللي اشتريت فيه بضاعة − المصاريف. الربح = الصندوق + قيمة البضاعة بالرفوف − رأس المال.${c.cash<0?` <b style="color:var(--bad)">الصندوق بالسالب: يعني اشتريت بضاعة بأكثر من رأس المال والمبيعات.</b>`:""}</p>`;
 }
 
 /* ----- settings ----- */
@@ -671,7 +687,7 @@ function renderSettings(){
     <h2>رأس المال</h2>
     <form class="panel" id="capform">
       <label for="cap">رأس مال الدكان (₪)<input id="cap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(finance().capital??"")}" placeholder="مثلا 500"></label>
-      <div class="muted" style="font-size:.85rem">المصاري اللي بلّش فيها الدكان. كل بضاعة بتشتريها من "شراء بضاعة" بتنخصم من الصندوق، وكل طلب بيوصل بينضاف عليه. بتشوف الحساب بالتقارير.</div>
+      <div class="muted" style="font-size:.85rem">المصاري اللي بلّش فيها الدكان. كل بضاعة بتشتريها من "شراء بضاعة" بتنخصم من الصندوق، وكل طلب بيوصل بينضاف عليه، والمصاريف بتنخصم منه. بتشوف الحساب بالتقارير.</div>
       <button class="primary" type="submit">احفظ رأس المال</button>
     </form>
     <h2>الأنواع</h2>
@@ -803,7 +819,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.27";
+const APP_VERSION="2026-11-28.28";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -883,8 +899,11 @@ document.addEventListener("click", async ev=>{
     if(d.status){ const [id,st]=d.status.split(":"); const o=S.orders.find(x=>x.id===id), wasOut=takenOut(o); t.disabled=true; await store.setStatus({...o},st); return toast({new:"رجع جديد",out:"طلع للتوصيل وانخصم من المخزون",done:"وصل ✅",cancel:"انلغى الطلب"}[st]+(wasOut&&!OUT_STATES.includes(st)?" ورجعت الكمية للمخزون":"")); }
     if(d.endoffer){ const p=S.products.find(x=>x.id===d.endoffer); const {id,...rest}=p; await store.saveProduct({id,...rest,offer:null}); return toast("وقّفنا العرض"); }
     if(d.delcat!==undefined){ const s={...S.settings,categories:S.settings.categories.filter((_,i)=>i!==+d.delcat)}; return store.saveSettings(s); }
+    if(d.askdelexp!==undefined){ S.confirmExp=+d.askdelexp; return render(); }
+    if(d.delexp!==undefined){ const fi=finance(), list=(fi.expenses||[]).slice(); list.splice(+d.delexp,1); S.confirmExp=null; t.disabled=true; await store.saveFinance({...fi,expenses:list}); render(); return toast("انحذف المصروف"); }
     if(d.deltag!==undefined){ const s={...S.settings,tags:S.settings.tags.filter((_,i)=>i!==+d.deltag)}; return store.saveSettings(s); }
     switch(d.act){
+      case "nodelexp": S.confirmExp=null; return render();
       case "nodelpur": if(S.editing) readProductForm(); S.confirmPur=null; return S.sheet?renderSheet():renderStock();
       case "close": return closeSheet();
       case "cart": return openSheet({kind:"cart"});
@@ -932,6 +951,8 @@ document.addEventListener("submit", async ev=>{
       const op=+$("#oprice").value; if(!(op>0&&op<p.price)) return toast("سعر العرض لازم يكون أقل من "+money(p.price));
       const {id,...rest}=p; btn.disabled=true; await store.saveProduct({id,...rest,offer:{price:op,until:$("#ountil").value||"",label:$("#olabel").value.trim()||"عرض"}});
       S.offerPick=""; render(); return toast("العرض شغّال 🔥"); }
+    if(f.id==="expform"){ const desc=$("#exd").value.trim(), amount=+$("#exa").value; if(!desc) return toast("اكتب شو المصروف"); if(!(amount>0)) return toast("اكتب المبلغ");
+      btn.disabled=true; const fi=finance(); await store.saveFinance({...fi,expenses:[...(fi.expenses||[]),{desc,amount,date:$("#ext").value||todayStr()}]}); btn.disabled=false; render(); return toast("انضاف المصروف"); }
     if(f.id==="capform"){ const v=$("#cap").value; if(v===""||isNaN(+v)) return toast("اكتب رقم"); btn.disabled=true; await store.saveFinance({...finance(),capital:+v,capitalSetAt:todayStr()}); btn.disabled=false; return toast("انحفظ رأس المال"); }
     if(f.id==="sform"){ btn.disabled=true; await store.saveSettings({...S.settings,whatsapp:$("#swa").value.trim()}); btn.disabled=false; return toast("انحفظ الرقم"); }
     if(f.id==="aform"){ S.sheet.name=$("#ae").value; S.sheet.err=""; btn.disabled=true; await store.adminSignIn($("#ae").value,$("#ap").value);
