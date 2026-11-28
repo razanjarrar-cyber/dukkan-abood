@@ -232,8 +232,7 @@ const todayStr = () => new Date().toISOString().slice(0,10);
 const EMOJIS = ["🍎","🍌","🍅","🥒","🥔","🥛","🧀","🥚","🍞","🍪","🍫","🍬","🍭","🍦","🧃","🥤","💧","🍿","🧁","🧴","🧻","📒","🖍️","🎈"];
 const STATUS = {new:"جديد",out:"بالطريق",done:"وصل",cancel:"ملغي"};
 const DEFAULT_SETTINGS = {
-  whatsapp:"", categories:["خضار وفواكه","ألبان وأجبان","مخبوزات","سناكات وحلويات","مشروبات","منظفات"],
-  tags:[{name:"صحي",emoji:"🥗"},{name:"بدون جلوتين",emoji:"🌾"},{name:"بدون سكر",emoji:"🚫🍬"},{name:"عضوي",emoji:"🌱"}]
+  whatsapp:"", categories:[], tags:[]
 };
 
 /* ---------------- storage: Firebase when configured, otherwise demo on this device ---------------- */
@@ -330,7 +329,7 @@ function demoData(){
   mk(0,"سارة (مثال)",[[7,2],[9,3]],"new"); mk(0,"أبو محمد (مثال)",[[4,1],[2,2]],"out");
   mk(0,"ليان (مثال)",[[0,2],[1,1]],"done"); mk(1,"أم خالد (مثال)",[[3,1],[4,2],[6,1]],"done");
   mk(3,"يزن (مثال)",[[8,4],[9,2]],"done"); mk(9,"سارة (مثال)",[[11,1],[2,1]],"done");
-  return {settings:{...DEFAULT_SETTINGS,whatsapp:"970599123456"},products,costs,orders,admin:false};
+  return {settings:{whatsapp:"970599123456",categories:["خضار وفواكه","ألبان وأجبان","مخبوزات","سناكات وحلويات","مشروبات","منظفات"],tags:[{name:"صحي",emoji:"🥗"},{name:"بدون جلوتين",emoji:"🌾"},{name:"بدون سكر",emoji:"🚫🍬"},{name:"عضوي",emoji:"🌱"}]},products,costs,orders,admin:false};
 }
 
 /* ---------------- state ---------------- */
@@ -358,7 +357,7 @@ const unitCost = id => (S.costs[id]||{}).unitCost || 0;
 function render(){
   const u=S.user; if(!u) return;
   $("#who").hidden=!u.admin; $("#who").className="chip admin"; $("#who").innerHTML='👑 عبود <button class="ghost" id="out" style="padding:0 8px;border:0">خروج</button>';
-  $("#adminBtn").hidden=!!u.admin; $("#cartBtn").hidden=!!u.admin; $("#cartCount").textContent=num(cartCount());
+  $("#adminBtn").hidden=!!u.admin; $("#cartBtn").hidden=!!u.admin; $("#cartCount").textContent=num(cartCount()); $("#cartCount").hidden=!cartCount();
   $("#sub").textContent = u.admin ? "لوحة صاحب الدكان" : "كل اشي بتحتاجه، قريب منك";
   const newCount=S.orders.filter(o=>o.status==="new").length;
   const tabs = u.admin ? [["orders","الطلبات"+(newCount?` (${num(newCount)})`:"")],["stock","البضاعة"],["offers","العروض"],["reports","التقارير"],["settings","الإعدادات"],["shop","شكل الدكان"]]
@@ -381,8 +380,8 @@ function renderShop(){
   const hasOffers=S.products.some(offerOn);
   $("#view").innerHTML=`
     <input id="q" class="search" type="search" placeholder="🔍 دوّر على اشي..." value="${esc(S.q)}">
-    <div class="cats"><button data-cat="" class="${!S.cat?"on":""}">الكل</button>${S.settings.categories.map(c=>`<button data-cat="${esc(c)}" class="${S.cat===c?"on":""}">${esc(c)}</button>`).join("")}</div>
-    <div class="tagchips">${hasOffers?`<button class="hot ${S.offersOnly?"on":""}" data-act="offersOnly">🔥 العروض</button>`:""}${S.settings.tags.map(t=>`<button data-tag="${esc(t.name)}" class="${S.tag===t.name?"on":""}">${esc(t.emoji)} ${esc(t.name)}</button>`).join("")}</div>
+    ${S.settings.categories.length?`<div class="cats"><button data-cat="" class="${!S.cat?"on":""}">الكل</button>${S.settings.categories.map(c=>`<button data-cat="${esc(c)}" class="${S.cat===c?"on":""}">${esc(c)}</button>`).join("")}</div>`:""}
+    ${hasOffers||S.settings.tags.length?`<div class="tagchips">${hasOffers?`<button class="hot ${S.offersOnly?"on":""}" data-act="offersOnly">🔥 العروض</button>`:""}${S.settings.tags.map(t=>`<button data-tag="${esc(t.name)}" class="${S.tag===t.name?"on":""}">${esc(t.emoji)} ${esc(t.name)}</button>`).join("")}</div>`:""}
     ${list.length?`<div class="grid">${list.map(p=>`
       <article class="card" data-open="${p.id}">
         <div class="em" aria-hidden="true">${pic(p)}</div>
@@ -420,7 +419,7 @@ function renderOrders(){
 }
 
 /* ----- stock ----- */
-function blankProduct(){ return {name:"",desc:"",emoji:"",images:[],cat:S.settings.categories[0]||"",tags:[],price:"",stock:0,offer:null,active:true,_cost:0,_buy:{units:"",packPrice:"",packs:1}}; }
+function blankProduct(){ return {name:"",desc:"",emoji:"",images:[],cat:"",tags:[],price:"",stock:0,offer:null,active:true,_cost:0,_buy:{units:"",packPrice:"",packs:1}}; }
 function renderStock(){
   const e=S.editing;
   if(!e){
@@ -431,7 +430,7 @@ function renderStock(){
         <div class="item"><span class="thumb">${pic(p)}</span>
           <div class="nm"><b>${esc(p.name)}</b><div class="muted" style="font-size:.85rem">${esc(p.cat||"")} · <span class="${(p.stock||0)<=3?"low":""}">المخزون ${num(p.stock||0)}</span>${p.active===false?" · مخفي":""}</div>
             <div class="margin ${m>0?"good":"bad"}">بيع ${money(priceOf(p))} · تكلفة ${money(c)} · ربح ${money(m)}</div></div>
-          <button class="ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("")||`<div class="empty"><div class="big">📦</div>ما في بضاعة لسا.<br><br><button class="ghost" data-act="seed">عبّي أصناف مثال للتجربة</button></div>`}</div>`;
+          <button class="ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("")||`<div class="empty"><div class="big">📦</div>ما في بضاعة لسا.<br>كبس "+ صنف جديد" لتضيف أول صنف.</div>`}</div>`;
     return;
   }
   const b=e._buy, units=(+b.units||0)*(+b.packs||0), packUnit = (+b.units>0&&+b.packPrice>=0&&b.packPrice!=="") ? (+b.packPrice)/(+b.units) : null;
@@ -447,7 +446,8 @@ function renderStock(){
         ${e.images.length<3?`<label class="addimg">📷<br>أضف صورة<input id="pimg" type="file" accept="image/*" multiple></label>`:""}</div>
         <div class="muted" style="font-size:.85rem">لحد 3 صور. أو اختار رمز بدل الصورة:</div>
         <div class="emojis">${EMOJIS.map(x=>`<button type="button" data-emoji="${x}" class="${e.emoji===x?"on":""}">${x}</button>`).join("")}</div></div>
-      <label for="pc">النوع<select id="pc">${S.settings.categories.map(c=>`<option ${e.cat===c?"selected":""}>${esc(c)}</option>`).join("")}</select></label>
+      <label for="pc">النوع<select id="pc"><option value="">بدون نوع</option>${S.settings.categories.map(c=>`<option ${e.cat===c?"selected":""}>${esc(c)}</option>`).join("")}</select></label>
+      ${S.settings.categories.length?"":'<div class="muted" style="font-size:.85rem;margin-top:-6px">أضف أنواع من الإعدادات.</div>'}
       <div><b style="font-size:.95rem">التصنيفات</b><div class="checks">${S.settings.tags.map(t=>`<label><input type="checkbox" name="ptag" value="${esc(t.name)}" ${e.tags.includes(t.name)?"checked":""}> ${esc(t.emoji)} ${esc(t.name)}</label>`).join("")||'<span class="muted">أضف تصنيفات من الإعدادات.</span>'}</div></div>
 
       <fieldset><legend>شراء بضاعة (يحسب التكلفة لحاله)</legend>
