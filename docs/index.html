@@ -608,14 +608,12 @@ function renderSheet(){
     h=`<div class="hello"><div class="big">🎉</div><h2>وصل طلبك لعبود</h2><p>عبود وصله إشعار بالطلب، ورح يجهزه ويوصله. بتقدر تتابع حالة الطلب من "طلباتي".</p></div>
       <button class="primary" data-act="close">تمام</button>`;
   } else if(sh.kind==="pos"){
-    const items=S.products.filter(p=>p.active!==false||sh.cart[p.id]), lines=items.filter(p=>sh.cart[p.id]), total=r2(lines.reduce((a,p)=>a+priceOf(p)*sh.cart[p.id],0));
     h=`<div class="row"><h2>بيع مباشر 🏪</h2><button class="ghost" data-act="close">سكّر</button></div>
       <p class="muted" style="margin-top:0">لزبون اشترى منك بالدكان. بينخصم من المخزون وبينحسب بالتقارير.</p>
       <label for="posn">اسم الزبون (اختياري)<input id="posn" value="${esc(sh.name||"")}" placeholder="زبون بالدكان"></label>
-      ${items.map(p=>`<div class="line"><span class="thumb">${pic(p)}</span><div class="nm"><b>${esc(p.name)}</b><div class="muted">${money(priceOf(p))} · المخزون ${num(p.stock||0)}</div></div>
-        <div class="qty"><button data-posdec="${p.id}" aria-label="أنقص">−</button><b style="min-width:20px;text-align:center">${num(sh.cart[p.id]||0)}</b><button data-posinc="${p.id}" aria-label="زيد" ${(sh.cart[p.id]||0)>=(p.stock||0)?"disabled":""}>+</button></div></div>`).join("")||'<div class="empty">ما في بضاعة.</div>'}
-      <div class="total"><span>المجموع</span><span>${money(total)}</span></div>
-      <button class="primary" data-act="possave" ${lines.length?"":"disabled"}>سجّل البيع</button>`;
+      <input id="posq" class="search" type="search" placeholder="🔍 دوّر على صنف..." value="${esc(sh.q||"")}" style="margin-top:10px">
+      <div id="poslist">${posListHTML(sh)}</div>
+      <div id="postotal">${posTotalHTML(sh)}</div>`;
   } else if(sh.kind==="admin"){
     h=`<div class="row"><h2>دخول صاحب الدكان</h2><button class="ghost" data-act="close">سكّر</button></div>
       <form class="panel" id="aform" style="padding:0">
@@ -628,6 +626,20 @@ function renderSheet(){
       </form>`;
   }
   el.innerHTML=h; el.hidden=false; $("#scrim").hidden=false;
+}
+function posListHTML(sh){
+  const q=(sh.q||"").trim();
+  let items=S.products.filter(p=>p.active!==false||sh.cart[p.id]);
+  if(q) items=items.filter(p=>(p.name+" "+(p.desc||"")).includes(q));
+  items.sort((a,b)=>(!!sh.cart[b.id])-(!!sh.cart[a.id]));
+  return items.map(p=>`<div class="line"><span class="thumb">${pic(p)}</span><div class="nm"><b>${esc(p.name)}</b><div class="muted">${money(priceOf(p))} · المخزون ${num(p.stock||0)}</div></div>
+    <div class="qty"><button data-posdec="${p.id}" aria-label="أنقص">−</button><b style="min-width:20px;text-align:center">${num(sh.cart[p.id]||0)}</b><button data-posinc="${p.id}" aria-label="زيد" ${(sh.cart[p.id]||0)>=(p.stock||0)?"disabled":""}>+</button></div></div>`).join("")
+    || `<div class="empty">${q?"ما لقينا صنف بهالاسم.":"ما في بضاعة."}</div>`;
+}
+function posTotalHTML(sh){
+  const lines=S.products.filter(p=>sh.cart[p.id]), n=lines.reduce((a,p)=>a+sh.cart[p.id],0), total=r2(lines.reduce((a,p)=>a+priceOf(p)*sh.cart[p.id],0));
+  return `<div class="total"><span>المجموع${n?` (${num(n)} حبة)`:""}</span><span>${money(total)}</span></div>
+      <button class="primary" data-act="possave" ${lines.length?"":"disabled"}>سجّل البيع</button>`;
 }
 function openSheet(s){ S.sheet=s; renderSheet(); }
 function closeSheet(){ S.sheet=null; $("#sheet").hidden=true; $("#scrim").hidden=true; }
@@ -672,7 +684,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.9";
+const APP_VERSION="2026-11-28.10";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -705,6 +717,8 @@ function shrink(file){ return new Promise((res,rej)=>{ const fr=new FileReader()
 
 /* ---------------- events ---------------- */
 document.addEventListener("input", ev=>{
+  if(ev.target.id==="posq"&&S.sheet){ S.sheet.q=ev.target.value; $("#poslist").innerHTML=posListHTML(S.sheet); return; }
+  if(ev.target.id==="posn"&&S.sheet){ S.sheet.name=ev.target.value; return; }
   if(ev.target.id==="q"){ S.q=ev.target.value; const pos=ev.target.selectionStart; renderShop(); const q=$("#q"); q.focus(); q.setSelectionRange(pos,pos); }
   if(S.editing && ["bu","bp","bk","pp","ps","pk"].includes(ev.target.id)){
     readProductForm(); updateCalc();
@@ -730,7 +744,7 @@ document.addEventListener("click", async ev=>{
     if(d.tag!==undefined){ S.tag=S.tag===d.tag?"":d.tag; return render(); }
     if(d.period){ S.period=d.period; return render(); }
     if(d.posinc||d.posdec){ const sh=S.sheet, id=d.posinc||d.posdec, p=S.products.find(x=>x.id===id); sh.name=($("#posn")||{}).value||sh.name;
-      sh.cart[id]=Math.max(0,Math.min((sh.cart[id]||0)+(d.posinc?1:-1), p?p.stock||0:0)); if(!sh.cart[id]) delete sh.cart[id]; return renderSheet(); }
+      sh.cart[id]=Math.max(0,Math.min((sh.cart[id]||0)+(d.posinc?1:-1), p?p.stock||0:0)); if(!sh.cart[id]) delete sh.cart[id]; $("#poslist").innerHTML=posListHTML(sh); $("#postotal").innerHTML=posTotalHTML(sh); return; }
     if(d.inc||d.dec){ const id=d.inc||d.dec, p=S.products.find(x=>x.id===id); if(d.inc&&p&&(S.cart[id]||0)>=p.stock) return toast("ما في كمية أكثر من هيك"); S.cart[id]=Math.min((S.cart[id]||0)+(d.inc?1:-1), p?p.stock:0); if(S.cart[id]<=0) delete S.cart[id]; saveCart(); return render(); }
     if(d.edit){ closeSheet(); S.tab="stock"; const p=S.products.find(x=>x.id===d.edit); S.editing={...blankProduct(),...JSON.parse(JSON.stringify(p)),_cost:unitCost(p.id),_buy:{units:"",packPrice:"",packs:1}}; window.scrollTo(0,0); return render(); }
     if(d.emoji){ readProductForm(); S.editing.emoji=S.editing.emoji===d.emoji?"":d.emoji; return renderStock(); }
