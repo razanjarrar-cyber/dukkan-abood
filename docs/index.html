@@ -193,6 +193,7 @@ td.num,th.num{text-align:end}
 .price{white-space:nowrap}
 input[type=number],input[type=tel]{direction:ltr;text-align:right}
 .gallery>div{aspect-ratio:1/1;max-height:55vh}
+.card.soldout .em,.card.soldout h3{opacity:.5}
 .gallery img,.card .em img,.thumb img{object-fit:contain;background:#fff}
 
 .order.o-new{border-inline-start-color:var(--sun)}
@@ -387,13 +388,13 @@ function renderShop(){
     ${S.settings.categories.length?`<div class="cats"><button data-cat="" class="${!S.cat?"on":""}">الكل</button>${S.settings.categories.map(c=>`<button data-cat="${esc(c)}" class="${S.cat===c?"on":""}">${esc(c)}</button>`).join("")}</div>`:""}
     ${hasOffers||S.settings.tags.length?`<div class="tagchips">${hasOffers?`<button class="hot ${S.offersOnly?"on":""}" data-act="offersOnly">🔥 العروض</button>`:""}${S.settings.tags.map(t=>`<button data-tag="${esc(t.name)}" class="${S.tag===t.name?"on":""}">${esc(t.emoji)} ${esc(t.name)}</button>`).join("")}</div>`:""}
     ${list.length?`<div class="grid">${list.map(p=>`
-      <article class="card" data-open="${p.id}">
+      <article class="card${!u.admin&&!inStock(p)?" soldout":""}" data-open="${p.id}">
         <div class="em" aria-hidden="true">${pic(p)}</div>
         ${offerOn(p)?`<span class="offer-badge">${esc(p.offer.label||"عرض")}</span>`:""}
         <h3>${esc(p.name)}</h3>
         ${(p.tags||[]).length?`<div class="tags">${p.tags.map(t=>`<span class="tag">${esc(tagEmoji(t))} ${esc(t)}</span>`).join("")}</div>`:""}
         <div class="row"><span class="price">${money(priceOf(p))}${offerOn(p)?` <s>${money(p.price)}</s>`:""}</span>
-          ${u.admin?"":inStock(p)?`<button class="add" data-add="${p.id}" aria-label="أضف ${esc(p.name)} للسلة">+</button>`:`<span class="out">خلص</span>`}</div>
+          ${u.admin?"":inStock(p)?`<button class="add" data-add="${p.id}" aria-label="أضف ${esc(p.name)} للسلة">+</button>`:`<span class="out">انتهت الكمية</span>`}</div>
         ${!u.admin&&S.cart[p.id]&&inStock(p)?`<span class="muted" style="font-size:.85rem">بالسلة: ${num(Math.min(S.cart[p.id],p.stock))}</span>`:""}
         ${u.admin?`<span class="muted" style="font-size:.85rem">المخزون: ${num(p.stock||0)}${p.active===false?" · مخفي":""}</span>`:""}
       </article>`).join("")}</div>`
@@ -579,7 +580,7 @@ function renderSheet(){
       ${(p.tags||[]).length?`<div class="tags" style="margin-top:8px">${p.tags.map(t=>`<span class="tag">${esc(tagEmoji(t))} ${esc(t)}</span>`).join("")}</div>`:""}
       ${p.desc?`<p>${esc(p.desc)}</p>`:""}
       <div class="total"><span>${offerOn(p)?esc(p.offer.label||"عرض"):"السعر"}</span><span>${money(priceOf(p))}${offerOn(p)?` <s class="muted" style="font-weight:400">${money(p.price)}</s>`:""}</span></div>
-      ${S.user.admin?`<button class="primary" data-edit="${p.id}">تعديل الصنف</button>`:inStock(p)?`<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">خلص هلأ، ارجع بعدين.</p>`}`;
+      ${S.user.admin?`<button class="primary" data-edit="${p.id}">تعديل الصنف</button>`:inStock(p)?`<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}`;
   } else if(sh.kind==="cart"){ const lines=cartLines();
     h=`<div class="row"><h2>السلة 🛒</h2><button class="ghost" data-act="close">سكّر</button></div>
       ${lines.length?lines.map(l=>`<div class="line"><span class="thumb">${pic(l)}</span><div class="nm"><b>${esc(l.name)}</b><div class="muted">${money(l.unit)}</div></div>
@@ -656,7 +657,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.6";
+const APP_VERSION="2026-11-28.7";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- images ---------------- */
@@ -684,13 +685,13 @@ document.addEventListener("click", async ev=>{
     if(t.id==="cartBtn") return openSheet({kind:"cart"});
     if(t.id==="adminBtn") return openSheet({kind:"admin"});
     if(t.id==="install") return doInstall();
-    if(d.add){ ev.stopPropagation(); S.cart[d.add]=(S.cart[d.add]||0)+1; saveCart(); if(d.close) closeSheet(); render(); const c=$("#cartBtn"); c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); return; }
+    if(d.add){ ev.stopPropagation(); { const p=S.products.find(x=>x.id===d.add); if(!p||!inStock(p)) return toast("انتهت الكمية"); if((S.cart[d.add]||0)>=p.stock) return toast("ما في كمية أكثر من هيك"); } S.cart[d.add]=(S.cart[d.add]||0)+1; saveCart(); if(d.close) closeSheet(); render(); const c=$("#cartBtn"); c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); return; }
     if(d.open) return openSheet({kind:"product",id:d.open});
     if(d.tab){ S.tab=d.tab; S.editing=null; window.scrollTo(0,0); return render(); }
     if(d.cat!==undefined){ S.cat=d.cat; return render(); }
     if(d.tag!==undefined){ S.tag=S.tag===d.tag?"":d.tag; return render(); }
     if(d.period){ S.period=d.period; return render(); }
-    if(d.inc||d.dec){ const id=d.inc||d.dec, p=S.products.find(x=>x.id===id); S.cart[id]=Math.min((S.cart[id]||0)+(d.inc?1:-1), p?p.stock:0); if(S.cart[id]<=0) delete S.cart[id]; saveCart(); return render(); }
+    if(d.inc||d.dec){ const id=d.inc||d.dec, p=S.products.find(x=>x.id===id); if(d.inc&&p&&(S.cart[id]||0)>=p.stock) return toast("ما في كمية أكثر من هيك"); S.cart[id]=Math.min((S.cart[id]||0)+(d.inc?1:-1), p?p.stock:0); if(S.cart[id]<=0) delete S.cart[id]; saveCart(); return render(); }
     if(d.edit){ closeSheet(); S.tab="stock"; const p=S.products.find(x=>x.id===d.edit); S.editing={...blankProduct(),...JSON.parse(JSON.stringify(p)),_cost:unitCost(p.id),_buy:{units:"",packPrice:"",packs:1}}; window.scrollTo(0,0); return render(); }
     if(d.emoji){ readProductForm(); S.editing.emoji=S.editing.emoji===d.emoji?"":d.emoji; return renderStock(); }
     if(d.delimg!==undefined){ readProductForm(); S.editing.images.splice(+d.delimg,1); return renderStock(); }
