@@ -1,0 +1,22 @@
+rules_version = '2';
+// حسابات الأدمن: نفس القائمة اللي بملف docs/config.js. لو أضفتي أدمن، أضيفيه بالمكانين.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email in ['abood@dukkan.app', 'admin@dukkan.app', 'dukkan.abood@gmail.com'];
+    }
+    // الإعدادات والبضاعة: الكل بيشوف، عبود بس بيعدّل
+    match /settings/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /products/{id} { allow read: if true; allow write: if isAdmin(); }
+    // سعر التكلفة ومشتريات البضاعة: عبود بس
+    match /costs/{id} { allow read, write: if isAdmin(); }
+    // الطلبات: المشتري (حتى بدون حساب) بيعمل طلب وبيشوف طلباته بس، عبود بيشوف ويعدّل الكل
+    match /orders/{id} {
+      allow create: if request.auth != null
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.status == 'new';
+      allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+  }
+}
