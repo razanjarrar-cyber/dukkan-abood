@@ -413,7 +413,7 @@ function renderShop(){
           ${u.admin?"":`<button class="add" data-add="${p.id}" aria-label="أضف ${esc(p.name)} للسلة" ${inStock(p)?"":"disabled"}>+</button>`}</div>
         </div>
       </article>`).join("")}</div>`
-    :`<div class="empty"><div class="big">📦</div>${S.products.length?"ما لقينا اشي بهالفلتر.":"الرفوف فاضية لسا."}</div>`}`;
+    :`<div class="empty"><div class="big">📦</div>${S.products.length?`ما لقينا اشي ${[S.q.trim()&&`باسم "${esc(S.q.trim())}"`,S.cat&&`بنوع ${esc(S.cat)}`,S.tag&&`بتصنيف ${esc(S.tag)}`,S.offersOnly&&"بالعروض",S.newOnly&&"بالجديد"].filter(Boolean).join(" و")}.<br><br><button class="cartbtn" style="display:inline-flex" data-act="clearFilters">اعرض كل الأصناف</button>`:"الرفوف فاضية لسا."}</div>`}`;
 }
 
 function renderOrders(){
@@ -694,7 +694,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.13";
+const APP_VERSION="2026-11-28.14";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -729,7 +729,7 @@ function shrink(file){ return new Promise((res,rej)=>{ const fr=new FileReader()
 document.addEventListener("input", ev=>{
   if(ev.target.id==="posq"&&S.sheet){ S.sheet.q=ev.target.value; $("#poslist").innerHTML=posListHTML(S.sheet); return; }
   if(ev.target.id==="posn"&&S.sheet){ S.sheet.name=ev.target.value; return; }
-  if(ev.target.id==="q"){ S.q=ev.target.value; const pos=ev.target.selectionStart; renderShop(); const q=$("#q"); q.focus(); q.setSelectionRange(pos,pos); }
+  if(ev.target.id==="q"){ S.q=ev.target.value; if(S.q.trim()){ S.cat=""; S.tag=""; S.offersOnly=false; S.newOnly=false; } const pos=ev.target.selectionStart; renderShop(); const q=$("#q"); q.focus(); q.setSelectionRange(pos,pos); }
   if(S.editing && ["bu","bp","bk","pp","ps","pk"].includes(ev.target.id)){
     readProductForm(); updateCalc();
   }
@@ -750,8 +750,8 @@ document.addEventListener("click", async ev=>{
     if(d.add){ ev.stopPropagation(); { const p=S.products.find(x=>x.id===d.add); if(!p||!inStock(p)) return toast("انتهت الكمية"); if((S.cart[d.add]||0)>=p.stock) return toast("ما في كمية أكثر من هيك"); } S.cart[d.add]=(S.cart[d.add]||0)+1; saveCart(); if(d.close) closeSheet(); render(); const c=$("#cartBtn"); c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); return; }
     if(d.open) return openSheet({kind:"product",id:d.open});
     if(d.tab){ S.tab=d.tab; S.editing=null; window.scrollTo(0,0); return render(); }
-    if(d.cat!==undefined){ S.cat=d.cat; return render(); }
-    if(d.tag!==undefined){ S.tag=S.tag===d.tag?"":d.tag; return render(); }
+    if(d.cat!==undefined){ S.cat=d.cat; S.q=""; S.newOnly=false; return render(); }
+    if(d.tag!==undefined){ S.tag=S.tag===d.tag?"":d.tag; S.offersOnly=false; S.q=""; S.newOnly=false; return render(); }
     if(d.period){ S.period=d.period; return render(); }
     if(d.posinc||d.posdec){ const sh=S.sheet, id=d.posinc||d.posdec, p=S.products.find(x=>x.id===id); sh.name=($("#posn")||{}).value||sh.name;
       sh.cart[id]=Math.max(0,Math.min((sh.cart[id]||0)+(d.posinc?1:-1), p?p.stock||0:0)); if(!sh.cart[id]) delete sh.cart[id]; $("#poslist").innerHTML=posListHTML(sh); $("#postotal").innerHTML=posTotalHTML(sh); return; }
@@ -780,7 +780,8 @@ document.addEventListener("click", async ev=>{
         t.disabled=true; const o={uid:S.user.uid,name:sh.name||"زبون بالدكان",phone:"",address:"بالدكان",note:"",inPerson:true,items:lines,total:r2(lines.reduce((a,l)=>a+l.price*l.qty,0))};
         const id=await store.placeOrder(o); { const seen=LS.get(SEEN_KEY,[]); seen.unshift(id); LS.set(SEEN_KEY,seen.slice(0,300)); }
         await store.setStatus({...o,id,status:"new"},"done"); closeSheet(); render(); return toast("انسجل البيع ✅ "+money(o.total)); }
-      case "offersOnly": S.offersOnly=!S.offersOnly; return render();
+      case "offersOnly": S.offersOnly=!S.offersOnly; S.tag=""; S.q=""; S.newOnly=false; return render();
+      case "clearFilters": S.q=""; S.cat=""; S.tag=""; S.offersOnly=false; S.newOnly=false; return render();
       case "new": S.editing=blankProduct(); return render();
       case "cancel": S.editing=null; return render();
       case "del": readProductForm(); S.editing.confirmDel=true; return renderStock();
