@@ -197,6 +197,8 @@ input[type=number],input[type=tel]{direction:ltr;text-align:right}
 .newbar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap}
 .new-badge{background:var(--accent);color:var(--accent-fg)}
 .gallery img,.card .em img,.thumb img{object-fit:contain;background:#fff}
+.gallery>div,.card .em,.thumb{position:relative}
+.gallery img,.card .em img,.thumb img{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
 
 .order.o-new{border-inline-start-color:var(--sun)}
 .order.o-done{border-inline-start-color:var(--ok)}
@@ -685,7 +687,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.11";
+const APP_VERSION="2026-11-28.12";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
