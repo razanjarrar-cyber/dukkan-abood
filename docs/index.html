@@ -408,7 +408,8 @@ function renderShop(){
 }
 
 function renderOrders(){
-  const u=S.user, list=S.orders;
+  const rank={new:0,out:1,done:2,cancel:3};
+  const u=S.user, list=S.orders.slice().sort((a,b)=>(rank[a.status]??9)-(rank[b.status]??9) || b.createdAt-a.createdAt);
   const fmt=t=>new Date(t).toLocaleString("ar",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
   const openOrders=list.filter(o=>o.status==="new"||o.status==="out");
   $("#view").innerHTML=`<h2>${u.admin?"الطلبات":"طلباتي"}</h2>
@@ -684,7 +685,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.10";
+const APP_VERSION="2026-11-28.11";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
