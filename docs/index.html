@@ -192,6 +192,9 @@ td.num,th.num{text-align:end}
 .adminlink{font-size:.85rem}
 .price{white-space:nowrap}
 input[type=number],input[type=tel]{direction:ltr;text-align:right}
+.gallery>div{aspect-ratio:1/1;max-height:55vh}
+.gallery img,.card .em img,.thumb img{object-fit:contain;background:#fff}
+
 .order.o-new{border-inline-start-color:var(--sun)}
 .order.o-done{border-inline-start-color:var(--ok)}
 </style>
@@ -653,7 +656,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.5";
+const APP_VERSION="2026-11-28.6";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- images ---------------- */
