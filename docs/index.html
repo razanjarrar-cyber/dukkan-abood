@@ -486,7 +486,7 @@ function renderStock(){
       ${outN?`<p class="muted">🛵 في ${num(outN)} حبة طالعة بالتوصيل. لسا محسوبة بالمخزون لحد ما تكبس "وصل"، فعالرف رح تلاقي أقل منها.</p>`:""}
       <div class="list">${S.products.map(p=>{ const c=unitCost(p.id), m=priceOf(p)-c; return `
         <div class="item"><span class="thumb">${pic(p)}</span>
-          <div class="nm"><b>${esc(p.name)}</b><div class="muted" style="font-size:.85rem">${esc(p.cat||"")} · <span class="${(p.stock||0)<=3?"low":""}">المخزون ${num(p.stock||0)}</span>${outQ[p.id]?` · <b style="color:var(--accent)">🛵 ${num(outQ[p.id])} بالتوصيل</b> · عالرف ${num(Math.max(0,(p.stock||0)-outQ[p.id]))}`:""}${p.active===false?" · مخفي":""}</div>
+          <div class="nm"><b>${esc(p.name)}</b><div class="muted" style="font-size:.85rem">${esc(p.cat||"")} · <span class="${(p.stock||0)<=3?"low":""}">المخزون ${num(p.stock||0)}</span>${outQ[p.id]?` · <b style="color:var(--bad)">🛵 ${num(outQ[p.id])} بالتوصيل</b> · عالرف ${num(Math.max(0,(p.stock||0)-outQ[p.id]))}`:""}${p.active===false?" · مخفي":""}</div>
             <div class="margin ${m>0?"good":"bad"}">بيع ${money(priceOf(p))} · تكلفة ${money(c)} · ربح ${money(m)}</div></div>
           <button class="ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("")||`<div class="empty"><div class="big">📦</div>ما في بضاعة لسا.<br>كبس "+ صنف جديد" لتضيف أول صنف.</div>`}</div>`;
     return;
@@ -800,7 +800,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.24";
+const APP_VERSION="2026-11-28.25";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
