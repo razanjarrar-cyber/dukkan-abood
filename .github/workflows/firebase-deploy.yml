@@ -1,6 +1,6 @@
 name: Deploy to Firebase
 
-# Every push to main publishes the site (docs/) to Firebase Hosting and the Firestore security rules.
+# Every push to main publishes the site (docs/) to Firebase Hosting. Firestore rules are published by hand in the Firebase console.
 on:
   push:
     branches: [main]
@@ -21,5 +21,5 @@ jobs:
           if [ -z "$KEY" ]; then echo "::error::Add the FIREBASE_SERVICE_ACCOUNT secret first (see README)."; exit 1; fi
           printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
-      - name: Deploy hosting and Firestore rules
-        run: npx --yes firebase-tools@13 deploy --only hosting,firestore:rules --project dukkan-abood --non-interactive
+      - name: Deploy hosting
+        run: npx --yes firebase-tools@13 deploy --only hosting --project dukkan-abood --non-interactive

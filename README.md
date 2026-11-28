@@ -17,7 +17,7 @@
 - Firebase Hosting: https://dukkan-abood.web.app
 - GitHub Pages (نسخة ثانية من نفس الملفات): https://razanjarrar-cyber.github.io/dukkan-abood/
 
-كل ما ينرفع تعديل على `main`، الـ GitHub Action (`.github/workflows/firebase-deploy.yml`) بينشر الموقع وقواعد الحماية على Firebase لحاله.
+كل ما ينرفع تعديل على `main`، الـ GitHub Action (`.github/workflows/firebase-deploy.yml`) بينشر الموقع على Firebase لحاله. قواعد الحماية (`firestore.rules`) بتنحط باليد من Firebase > Firestore > Rules لما تتغير.
 بيحتاج secret اسمه `FIREBASE_SERVICE_ACCOUNT` بالريبو: من Firebase > Project settings > Service accounts > Generate new private key، والصقي محتوى ملف JSON بـ GitHub > Settings > Secrets and variables > Actions > New repository secret.
 
 ## الأدمن
