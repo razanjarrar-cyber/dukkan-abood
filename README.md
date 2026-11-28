@@ -14,7 +14,11 @@
 - `firebase.json` إعدادات النشر على Firebase Hosting
 
 ## الموقع
-التطبيق منشور على GitHub Pages من مجلد `docs`: https://razanjarrar-cyber.github.io/dukkan-abood/
+- Firebase Hosting: https://dukkan-abood.web.app
+- GitHub Pages (نسخة ثانية من نفس الملفات): https://razanjarrar-cyber.github.io/dukkan-abood/
+
+كل ما ينرفع تعديل على `main`، الـ GitHub Action (`.github/workflows/firebase-deploy.yml`) بينشر الموقع وقواعد الحماية على Firebase لحاله.
+بيحتاج secret اسمه `FIREBASE_SERVICE_ACCOUNT` بالريبو: من Firebase > Project settings > Service accounts > Generate new private key، والصقي محتوى ملف JSON بـ GitHub > Settings > Secrets and variables > Actions > New repository secret.
 
 ## الأدمن
 `abood@dukkan.app` و `admin@dukkan.app` و `dukkan.abood@gmail.com`. بالتطبيق بيكفي تكتب `abood` أو `admin`، أو الإيميل كامل. لإضافة أدمن: اعمليله مستخدم بـ Firebase وأضيفي إيميله بـ `docs/config.js` و `firestore.rules`.
