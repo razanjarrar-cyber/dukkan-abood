@@ -737,13 +737,14 @@ function arabicError(err){
 }
 
 function start(){
-store.watchSettings(s => { S.settingsLoaded=true; if(s) S.settings=s; else if(S.user&&S.user.admin) store.saveSettings(DEFAULT_SETTINGS); render(); });
+store.watchSettings(s => { S.settingsLoaded=true; S.settingsMissing=!s; if(s) S.settings=s; else if(S.user&&S.user.admin) store.saveSettings(DEFAULT_SETTINGS).catch(()=>{}); render(); });
 store.watchProducts(list => { S.products=list.sort((a,b)=>a.name.localeCompare(b.name,"ar")); render(); });
 store.onUser(u => {
   const wasAdmin = S.user && S.user.admin;
   if(!u.admin) document.title="دكان عبود";
   S.user=u; if(unOrders){unOrders();unOrders=null;} if(unCosts){unCosts();unCosts=null;} S.orders=[]; S.costs={};
   let first=true; unOrders = store.watchOrders(u, list => { if(u.admin) checkNewOrders(list, first); first=false; S.orders=list; render(); });
+  if(u.admin && S.settingsMissing) store.saveSettings(DEFAULT_SETTINGS).catch(()=>{});
   if(u.admin){ unCosts = store.watchCosts(m => { S.costs=m; render(); }); if(!wasAdmin) S.tab="orders"; }
   else if(!["shop","mine"].includes(S.tab)) S.tab="shop";
   render();
