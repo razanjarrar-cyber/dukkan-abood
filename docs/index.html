@@ -281,11 +281,11 @@ function firebaseStore(){
     }); },
     async adminSignIn(name,pw){ await auth.signInWithEmailAndPassword(toEmail(name),pw); },
     async signOut(){ await auth.signOut(); },
-    watchSettings(f){ fs.collection("settings").doc("shop").onSnapshot(d=>f(d.exists?{...DEFAULT_SETTINGS,...d.data()}:null), e=>toast(arabicError(e))); },
-    watchProducts(f){ fs.collection("products").onSnapshot(s=>f(s.docs.map(d=>({id:d.id,...d.data()}))), e=>toast(arabicError(e))); },
-    watchCosts(f){ return fs.collection("costs").onSnapshot(s=>{ const m={}; s.docs.forEach(d=>m[d.id]=d.data()); f(m); }, e=>toast(arabicError(e))); },
+    watchSettings(f){ fs.collection("settings").doc("shop").onSnapshot(d=>f(d.exists?{...DEFAULT_SETTINGS,...d.data()}:null), e=>listenErr("الإعدادات",e)); },
+    watchProducts(f){ fs.collection("products").onSnapshot(s=>f(s.docs.map(d=>({id:d.id,...d.data()}))), e=>listenErr("البضاعة",e)); },
+    watchCosts(f){ return fs.collection("costs").onSnapshot(s=>{ const m={}; s.docs.forEach(d=>m[d.id]=d.data()); f(m); }, e=>listenErr("التكلفة",e)); },
     watchOrders(user,f){ let q=fs.collection("orders"); if(!user.admin) q=q.where("uid","==",user.uid);
-      return q.onSnapshot(s=>f(s.docs.map(d=>{ const x=d.data(); return {id:d.id,...x,createdAt:ms(x.createdAt),doneAt:x.doneAt?ms(x.doneAt):null}; }).sort((a,b)=>b.createdAt-a.createdAt)), e=>toast(arabicError(e))); },
+      return q.onSnapshot(s=>f(s.docs.map(d=>{ const x=d.data(); return {id:d.id,...x,createdAt:ms(x.createdAt),doneAt:x.doneAt?ms(x.doneAt):null}; }).sort((a,b)=>b.createdAt-a.createdAt)), e=>listenErr("الطلبات",e)); },
     async saveSettings(s){ await fs.collection("settings").doc("shop").set(s); },
     async saveProduct(p,cost){ const {id,...data}=p; const ref = id ? fs.collection("products").doc(id) : fs.collection("products").doc();
       const b=fs.batch(); b.set(ref,data); if(cost) b.set(fs.collection("costs").doc(ref.id),cost); await b.commit(); return ref.id; },
@@ -594,6 +594,7 @@ function renderSheet(){
         <label for="ap">كلمة السر<input id="ap" type="password" dir="ltr" autocomplete="current-password"></label>
         <button class="primary" type="submit">دخول</button>
         <div id="aerr" class="out" role="alert" style="font-size:.95rem"></div>
+        <div class="muted" style="font-size:.75rem;text-align:center">نسخة ${APP_VERSION}</div>
         ${store.demo?'<div class="demo">نسخة تجريبية: المستخدم abood وكلمة السر 1234. البيانات محفوظة على هذا الجهاز بس، لحد ما نوصل Firebase.</div>':""}
       </form>`;
   }
@@ -641,6 +642,9 @@ function checkNewOrders(list, first){
   document.title = (n?"("+n+") ":"")+"دكان عبود";
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
+
+const APP_VERSION="2026-11-28.3";
+function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- images ---------------- */
 function shrink(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onerror=rej; fr.onload=()=>{ const im=new Image(); im.onerror=rej; im.onload=()=>{
@@ -719,7 +723,7 @@ document.addEventListener("submit", async ev=>{
       S.offerPick=""; render(); return toast("العرض شغّال 🔥"); }
     if(f.id==="sform"){ btn.disabled=true; await store.saveSettings({...S.settings,whatsapp:$("#swa").value.trim()}); btn.disabled=false; return toast("انحفظ الرقم"); }
     if(f.id==="aform"){ btn.disabled=true; await store.adminSignIn($("#ae").value,$("#ap").value);
-      if(!store.demo && !isAdminEmail(toEmail($("#ae").value))){ await store.signOut(); throw {code:"permission-denied"}; }
+      if(!store.demo && !isAdminEmail(toEmail($("#ae").value))){ await store.signOut(); throw {code:"not-admin"}; }
       closeSheet(); return toast("أهلا عبود 👑"); }
     if(f.id==="cform"){ const lines=cartLines(); if(!lines.length) return closeSheet();
       const me={name:$("#cn").value.trim(),phone:$("#cp").value.trim(),address:$("#ca").value.trim()}; LS.set("dukkan-me",me);
@@ -730,7 +734,8 @@ document.addEventListener("submit", async ev=>{
 function arabicError(err){
   const c=(err&&err.code)||"";
   if(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(c)) return "اسم المستخدم أو كلمة السر مش صح";
-  if(/permission-denied/.test(c)) return "هالحساب مش حساب صاحب الدكان";
+  if(/not-admin/.test(c)) return "هالحساب مش حساب صاحب الدكان";
+  if(/permission-denied/.test(c)) return "قواعد الحماية بـ Firebase مش سامحة بهاد";
   if(/admin-restricted|operation-not-allowed/.test(c)) return "طريقة الدخول هاي مش مفعلة بإعدادات Firebase";
   if(/too-many-requests/.test(c)) return "محاولات كثير، استنى شوي وجرب";
   if(/network|unavailable/.test(c)) return "ما في نت. جرب كمان شوي";
@@ -759,7 +764,10 @@ start();
 let deferred=null;
 window.addEventListener("beforeinstallprompt", e=>{ e.preventDefault(); deferred=e; $("#install").hidden=false; });
 async function doInstall(){ if(!deferred) return; deferred.prompt(); await deferred.userChoice; deferred=null; $("#install").hidden=true; }
-if("serviceWorker" in navigator && window.DUKKAN_HOSTED) navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator && window.DUKKAN_HOSTED){
+  navigator.serviceWorker.register("sw.js").then(reg=>{ reg.update().catch(()=>{}); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) reg.update().catch(()=>{}); }); }).catch(()=>{});
+  let reloaded=false; navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(reloaded) return; reloaded=true; location.reload(); });
+}
 })();
 </script>
 </body>
