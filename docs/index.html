@@ -198,6 +198,12 @@ input[type=number],input[type=tel]{direction:ltr;text-align:right}
 .new-badge{background:var(--accent);color:var(--accent-fg)}
 .gallery img,.card .em img,.thumb img{object-fit:contain;background:#fff}
 .gallery>div,.card .em,.thumb{position:relative}
+.card .foot{margin-top:auto;display:flex;flex-direction:column;gap:4px}
+.card .foot .status{font-size:.85rem;min-height:1.4em;line-height:1.4em}
+.card .foot .row{min-height:44px}
+.card .price{display:flex;flex-direction:column;line-height:1.2}
+.card .price s{font-size:.85rem}
+.card h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
 .gallery img,.card .em img,.thumb img{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
 
 .order.o-new{border-inline-start-color:var(--sun)}
@@ -401,10 +407,11 @@ function renderShop(){
         ${offerOn(p)?`<span class="offer-badge">${esc(p.offer.label||"عرض")}</span>`:""}
         <h3>${esc(p.name)}</h3>
         ${(p.tags||[]).length?`<div class="tags">${p.tags.map(t=>`<span class="tag">${esc(tagEmoji(t))} ${esc(t)}</span>`).join("")}</div>`:""}
-        <div class="row"><span class="price">${money(priceOf(p))}${offerOn(p)?` <s>${money(p.price)}</s>`:""}</span>
-          ${u.admin?"":inStock(p)?`<button class="add" data-add="${p.id}" aria-label="أضف ${esc(p.name)} للسلة">+</button>`:`<span class="out">انتهت الكمية</span>`}</div>
-        ${!u.admin&&S.cart[p.id]&&inStock(p)?`<span class="muted" style="font-size:.85rem">بالسلة: ${num(Math.min(S.cart[p.id],p.stock))}</span>`:""}
-        ${u.admin?`<span class="muted" style="font-size:.85rem">المخزون: ${num(p.stock||0)}${p.active===false?" · مخفي":""}</span>`:""}
+        <div class="foot">
+          <span class="muted status">${u.admin?`المخزون: ${num(p.stock||0)}${p.active===false?" · مخفي":""}`:S.cart[p.id]&&inStock(p)?`بالسلة: ${num(Math.min(S.cart[p.id],p.stock))}`:!inStock(p)?`<span class="out">انتهت الكمية</span>`:""}</span>
+          <div class="row"><span class="price">${money(priceOf(p))}${offerOn(p)?` <s>${money(p.price)}</s>`:""}</span>
+          ${u.admin?"":`<button class="add" data-add="${p.id}" aria-label="أضف ${esc(p.name)} للسلة" ${inStock(p)?"":"disabled"}>+</button>`}</div>
+        </div>
       </article>`).join("")}</div>`
     :`<div class="empty"><div class="big">📦</div>${S.products.length?"ما لقينا اشي بهالفلتر.":"الرفوف فاضية لسا."}</div>`}`;
 }
@@ -687,7 +694,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.12";
+const APP_VERSION="2026-11-28.13";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
