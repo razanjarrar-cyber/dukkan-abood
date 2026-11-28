@@ -19,6 +19,13 @@ const apply = process.argv.includes("--apply");
     const bought = list.reduce((a, x) => a + (+x.units || 0) * (+x.packs || 1), 0), s = sold[d.id] || 0;
     const detail = list.map(x => `${x.date}:${x.packs || 1}x${x.units}@${x.packPrice}`).join(" | ");
     if (!list.length) { console.log(`SKIP  ${p.name} [${d.id}] stock=${p.stock} sold=${s} (no purchases recorded)`); return; }
+    // A double-tapped save could record the same purchase twice while stock counted it once.
+    // If dropping same-day identical entries makes the numbers agree with the current stock, drop them.
+    const seen = new Set(), uniq = list.filter(x => { const k = [x.date, x.units, x.packPrice, x.packs || 1].join("|"); if (seen.has(k)) return false; seen.add(k); return true; });
+    const uBought = uniq.reduce((a, x) => a + (+x.units || 0) * (+x.packs || 1), 0);
+    if (uniq.length < list.length && uBought - s === (p.stock || 0)) {
+      console.log(`DEDUP ${p.name} [${d.id}] stock=${p.stock} sold=${s}: dropping ${list.length - uniq.length} duplicate purchase(s), stock stays ${p.stock}  was: ${detail}`);
+      changes++; batch.set(db.collection("costs").doc(d.id), { ...c, purchases: uniq }); return; }
     const want = Math.max(0, bought - s);
     console.log(`${want === (p.stock || 0) ? "OK   " : "FIX  "} ${p.name} [${d.id}] stock=${p.stock} bought=${bought} sold=${s} -> ${want}${bought - s < 0 ? " (sold more than bought!)" : ""}  purchases: ${detail}`);
     if (want !== (p.stock || 0)) { changes++; batch.update(d.ref, { stock: want }); } });

@@ -531,7 +531,7 @@ function renderStock(){
         <label for="ol">اسم العرض<input id="ol" value="${esc(e.offer?e.offer.label:"")}" placeholder="مثلا: عرض الأسبوع"></label>
       </fieldset>
       <label class="toggle" for="pa"><input id="pa" type="checkbox" ${e.active!==false?"checked":""}> ظاهر بالدكان</label>
-      <button class="primary" type="submit">احفظ</button>
+      <button class="primary" type="submit" ${S.saving?"disabled":""}>${S.saving?"عم بنحفظ...":"احفظ"}</button>
       <div class="actions"><button type="button" class="ghost" data-act="cancel">رجوع</button>
         ${e.id?(e.confirmDel?`<button type="button" class="danger" data-act="del-yes">أكيد، احذفه</button>`:`<button type="button" class="danger" data-act="del">احذف الصنف</button>`):""}</div>
     </form>`;
@@ -797,7 +797,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.22";
+const APP_VERSION="2026-11-28.23";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -860,14 +860,14 @@ document.addEventListener("click", async ev=>{
     if(d.posinc||d.posdec){ const sh=S.sheet, id=d.posinc||d.posdec, p=S.products.find(x=>x.id===id); sh.name=($("#posn")||{}).value||sh.name;
       sh.cart[id]=Math.max(0,Math.min((sh.cart[id]||0)+(d.posinc?1:-1), p?p.stock||0:0)); if(!sh.cart[id]) delete sh.cart[id]; $("#poslist").innerHTML=posListHTML(sh); $("#postotal").innerHTML=posTotalHTML(sh); return; }
     if(d.askdelpur){ if(S.editing) readProductForm(); S.confirmPur=d.askdelpur; return S.sheet?renderSheet():renderStock(); }
-    if(d.delpur){ const [id,iS]=d.delpur.split(":"), i=+iS, p=S.products.find(x=>x.id===id), c=S.costs[id]||{};
+    if(d.delpur){ if(S.saving) return; const [id,iS]=d.delpur.split(":"), i=+iS, p=S.products.find(x=>x.id===id), c=S.costs[id]||{};
       if(!p) return; if(S.editing) readProductForm();
       const list=(c.purchases||[]).slice(), x=list[i]; if(!x) return; list.splice(i,1);
       const removed=(+x.units||0)*(+x.packs||1), oldStock=p.stock||0, newStock=Math.max(0,oldStock-removed), oldCost=+c.unitCost||0;
       let newCost = newStock>0 ? (oldStock*oldCost - removed*(+x.unitCost||0))/newStock : 0;
       if(!(newCost>0) || !isFinite(newCost)){ const u=list.reduce((a,y)=>a+(+y.units||0)*(+y.packs||1),0); newCost = u ? list.reduce((a,y)=>a+(+y.packPrice||0)*(+y.packs||1),0)/u : (newStock>0?oldCost:0); }
       newCost=Math.round(newCost*1000)/1000;
-      t.disabled=true; const {id:_,...rest}=p; await store.saveProduct({id,...rest,stock:newStock},{...c,unitCost:newCost,purchases:list});
+      t.disabled=true; S.saving=true; const {id:_,...rest}=p; try{ await store.saveProduct({id,...rest,stock:newStock},{...c,unitCost:newCost,purchases:list}); } finally{ S.saving=false; }
       S.confirmPur=null; if(S.editing&&S.editing.id===id){ S.editing.stock=newStock; S.editing._cost=newCost; }
       render(); return toast(`انحذف الشراء. المخزون صار ${num(newStock)}`+(removed>oldStock?" (كان أقل من الكمية المحذوفة)":"")); }
     if(d.inc||d.dec){ const id=d.inc||d.dec, p=S.products.find(x=>x.id===id); if(d.inc&&p&&(S.cart[id]||0)>=p.stock) return toast("ما في كمية أكثر من هيك"); S.cart[id]=Math.min((S.cart[id]||0)+(d.inc?1:-1), p?p.stock:0); if(S.cart[id]<=0) delete S.cart[id]; saveCart(); return render(); }
@@ -913,13 +913,13 @@ $("#scrim").addEventListener("click", closeSheet);
 document.addEventListener("submit", async ev=>{
   ev.preventDefault(); const f=ev.target, btn=f.querySelector('[type="submit"]');
   try{
-    if(f.id==="pform"){ readProductForm(); const e=S.editing;
+    if(f.id==="pform"){ if(S.saving) return; readProductForm(); const e=S.editing;
       if(!e.name) return toast("اكتب اسم الصنف"); if(e.price===""||isNaN(+e.price)) return toast("اكتب سعر البيع");
       const b=e._buy, units=(+b.units||0)*(+b.packs||0); let cost=e._cost, stock=e.stock, purchases=((S.costs[e.id]||{}).purchases||[]).slice(-499);
       if(+b.units>0 && b.packPrice!==""){ const pu=(+b.packPrice)/(+b.units); cost = stock+units>0 ? (stock*cost+units*pu)/(stock+units) : pu; stock+=units;
         purchases.push({date:todayStr(),units:+b.units,packPrice:+b.packPrice,packs:+b.packs||1,unitCost:r2(pu)}); }
       const {_cost,_buy,confirmDel,...p}=e; p.price=+p.price; p.stock=stock;
-      btn.disabled=true; await store.saveProduct(p,{unitCost:Math.round(cost*1000)/1000,purchases});
+      S.saving=true; btn.disabled=true; try{ await store.saveProduct(p,{unitCost:Math.round(cost*1000)/1000,purchases}); } finally{ S.saving=false; }
       S.editing=null; render(); return toast(units?`انحفظ ✅ وانضاف ${num(units)} حبة للمخزون`:"انحفظ ✅");
     }
     if(f.id==="oform"){ const p=S.products.find(x=>x.id===$("#opick").value); if(!p) return toast("اختار صنف");
