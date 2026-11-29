@@ -18,6 +18,13 @@ service cloud.firestore {
       allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
       allow update, delete: if isAdmin();
     }
+    // أجهزة الإشعارات: كل مشتري بيسجّل جهازه بس، وما حدا بيقدر يقرأها من التطبيق (الإرسال من GitHub)
+    match /pushTokens/{uid} {
+      allow create, update: if request.auth != null && request.auth.uid == uid
+                    && request.resource.data.keys().hasOnly(['token', 'updatedAt'])
+                    && request.resource.data.token is string && request.resource.data.token.size() < 400;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
     // التقييمات: الكل بيشوفها، كل مشتري بيكتب تقييم واحد للصنف (وبيعدّله)، وعبود بيقدر يحذف أي تقييم
     match /reviews/{id} {
       allow read: if true;

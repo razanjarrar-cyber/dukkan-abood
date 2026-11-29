@@ -239,6 +239,7 @@ input[type=number],input[type=tel]{direction:ltr;text-align:right}
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-messaging-compat.js"></script>
 </head>
 <body>
 <header>
@@ -301,6 +302,7 @@ function localStore(){
     async saveProduct(p, cost){ const id=p.id||uid(); const {id:_,...data}=p; const i=db.products.findIndex(x=>x.id===id);
       if(i>=0) db.products[i]={id,...data}; else db.products.push({id,...data}); if(cost) db.costs[id]=cost; save(); emit(); return id; },
     async deleteProduct(id){ db.products=db.products.filter(p=>p.id!==id); delete db.costs[id]; save(); emit(); },
+    async enablePush(){ return false; },
     watchReviews(f){ subs.r.push(f); f((db.reviews||[]).slice()); },
     async saveReview(r){ const id=r.pid+"_"+r.uid; db.reviews=(db.reviews||[]).filter(x=>x.id!==id); db.reviews.push({...r,id,createdAt:Date.now()}); save(); emit(); },
     async deleteReview(id){ db.reviews=(db.reviews||[]).filter(x=>x.id!==id); save(); emit(); },
@@ -342,6 +344,14 @@ function firebaseStore(){
     async saveProduct(p,cost){ const {id,...data}=p; const ref = id ? fs.collection("products").doc(id) : fs.collection("products").doc();
       const b=fs.batch(); b.set(ref,data); if(cost) b.set(fs.collection("costs").doc(ref.id),cost); await b.commit(); return ref.id; },
     async deleteProduct(id){ const b=fs.batch(); b.delete(fs.collection("products").doc(id)); b.delete(fs.collection("costs").doc(id)); await b.commit(); },
+    // Push: register this device with FCM (default VAPID key) on our own service worker, and store the token for tools/push-notify.js.
+    async enablePush(user){
+      if(!firebase.messaging || !firebase.messaging.isSupported() || notifPerm()!=="granted" || !navigator.serviceWorker) return false;
+      const reg = await navigator.serviceWorker.ready;
+      const token = await firebase.messaging().getToken({serviceWorkerRegistration:reg});
+      if(!token) return false;
+      if(LS.get("dukkan-push","")!==token){ await fs.collection("pushTokens").doc(user.uid).set({token,updatedAt:TS()}); LS.set("dukkan-push",token); }
+      return true; },
     // Reviews are public. If the reviews rule isn't published yet the shop just shows none.
     watchReviews(f){ fs.collection("reviews").onSnapshot(s=>f(s.docs.map(d=>{ const x=d.data(); return {id:d.id,...x,createdAt:ms(x.createdAt)}; })), e=>{ console.warn("reviews",e); f([]); }); },
     async saveReview(r){ await fs.collection("reviews").doc(r.pid+"_"+r.uid).set({...r,createdAt:TS()}); },
@@ -768,6 +778,17 @@ function renderSheet(){
         <button class="primary" type="submit">اطلب</button>
         <p class="muted" style="font-size:.85rem;text-align:center;margin:0">الدفع عند التوصيل. ما بدك حساب ولا كلمة سر.</p>
       </form>`;
+  } else if(sh.kind==="welcome"){ const inst=isStandalone(), ios=isIOS(), perm=notifPerm();
+    h=`<div class="hello"><div class="big">🏪</div><h2>أهلا فيك بدكان عبود</h2><p>خطوتين صغار عشان يوصلك كل جديد:</p></div>
+      <div class="panel"><b>١. نزّل التطبيق على تلفونك</b>
+        ${inst?`<div class="muted">✅ التطبيق منزّل</div>`:deferred?`<button class="primary" data-act="install2">📲 نزّل التطبيق</button>`
+          :ios?`<div class="muted">بسفاري: اكبس زر المشاركة <b>⬆️</b> تحت، وبعدين <b>"إضافة إلى الشاشة الرئيسية"</b>.</div>`
+          :`<div class="muted">من قائمة المتصفح <b>⋮</b> اختار <b>"تثبيت التطبيق"</b> أو "إضافة للشاشة الرئيسية".</div>`}</div>
+      <div class="panel"><b>٢. فعّل الإشعارات</b><div class="muted" style="font-size:.9rem">بيوصلك إشعار لما ينزل صنف جديد أو عرض.</div>
+        ${perm==="granted"?`<div class="muted">✅ الإشعارات مفعّلة</div>`:perm==="denied"?`<div class="muted">الإشعارات مسكّرة من إعدادات المتصفح لهالموقع.</div>`
+          :ios&&!inst?`<div class="muted">على آيفون الإشعارات بتشتغل بعد ما تنزّل التطبيق. افتحه من الشاشة الرئيسية وبيطلعلك زر التفعيل.</div>`
+          :perm==="unsupported"?`<div class="muted">هالمتصفح ما بيدعم الإشعارات.</div>`:`<button class="primary" data-act="notifyWelcome">🔔 فعّل الإشعارات</button>`}</div>
+      <button class="ghost" data-act="close" style="width:100%">يلا نتسوّق</button>`;
   } else if(sh.kind==="sent"){
     h=`<div class="hello"><div class="big">🎉</div><h2>وصل طلبك لعبود</h2><p>عبود وصله إشعار بالطلب، ورح يجهزه ويوصله. بتقدر تتابع حالة الطلب من "طلباتي".</p></div>
       <button class="primary" data-act="close">تمام</button>`;
@@ -837,7 +858,12 @@ function notifyStatusText(){
   return "فعّل الإشعارات عشان يوصلك تنبيه أول ما يوصل طلب جديد.";
 }
 function notifyBanner(){ return notifPerm()==="default" ? `<div class="demo" style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px"><span>🔔 فعّل الإشعارات عشان تعرف أول ما يوصل طلب.</span><button class="cartbtn" data-act="notify">فعّل</button></div>` : ""; }
-async function askNotify(){ try{ const r=await Notification.requestPermission(); toast(r==="granted"?"تمام، الإشعارات شغالة 🔔":"ما انفعلت الإشعارات"); }catch(e){ toast("هالمتصفح ما بيدعم الإشعارات"); } }
+async function askNotify(){ try{ const r=await Notification.requestPermission(); toast(r==="granted"?"تمام، الإشعارات شغالة 🔔":"ما انفعلت الإشعارات"); if(r==="granted") setupPush(); }catch(e){ toast("هالمتصفح ما بيدعم الإشعارات"); } }
+function setupPush(){ const u=S.user; if(!u||u.admin||notifPerm()!=="granted") return; store.enablePush(u).then(ok=>{ S.pushOn=ok; }).catch(e=>console.warn("push",e)); }
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone===true;
+function maybeWelcome(){ const u=S.user; if(!u||u.admin||S.sheet||!S.productsLoaded||LS.get("dukkan-welcome",false)) return;
+  if(isStandalone() && notifPerm()!=="default") return; LS.set("dukkan-welcome",true); openSheet({kind:"welcome"}); }
 let audioCtx=null;
 function ding(){ try{ audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); const t=audioCtx.currentTime;
   [880,1320].forEach((f,i)=>{ const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.frequency.value=f; o.connect(g); g.connect(audioCtx.destination);
@@ -861,7 +887,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-29.2";
+const APP_VERSION="2026-11-29.3";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -878,7 +904,7 @@ function checkNewProducts(){
   if(productsReady && arrived.length){
     const names=arrived.map(id=>(S.products.find(p=>p.id===id)||{}).name).filter(Boolean);
     toast("🆕 نزل عالدكان: "+names.slice(0,3).join("، "));
-    if(notifPerm()==="granted"){ const p=S.products.find(x=>x.id===arrived[0]);
+    if(notifPerm()==="granted" && !LS.get("dukkan-push","")){ const p=S.products.find(x=>x.id===arrived[0]);
       const title=arrived.length>1?"🆕 "+num(arrived.length)+" أصناف جديدة بدكان عبود":"🆕 جديد بدكان عبود: "+p.name;
       const opts={body:names.join("، "),icon:(p.images&&p.images[0])||"icons/icon-192.png",badge:"icons/icon-192.png",tag:"new-products",renotify:true,data:{url:"./"}};
       (navigator.serviceWorker?navigator.serviceWorker.getRegistration():Promise.resolve(null)).then(reg=>reg?reg.showNotification(title,opts):new Notification(title,opts)).catch(()=>{}); }
@@ -959,6 +985,8 @@ document.addEventListener("click", async ev=>{
       case "testnotify": return notifyOrder({name:"زبون تجريبي",total:12,items:[{name:"خبز",qty:2}],address:"الحارة"},true);
       case "seeNew": S.newOnly=!S.newOnly; S.cat=""; S.tag=""; S.offersOnly=false; window.scrollTo(0,0); return render();
       case "dismissNew": markNewSeen(); return render();
+      case "notifyWelcome": LS.set("dukkan-notif-asked",true); await askNotify(); return renderSheet();
+      case "install2": await doInstall(); return S.sheet&&S.sheet.kind==="welcome"?renderSheet():undefined;
       case "notifyBuyer": LS.set("dukkan-notif-asked",true); await askNotify(); return render();
       case "noNotify": LS.set("dukkan-notif-asked",true); return render();
       case "pos": return openSheet({kind:"pos",cart:{},name:""});
@@ -1029,7 +1057,8 @@ function arabicError(err){
 function start(){
 store.watchSettings(s => { S.settingsLoaded=true; S.settingsMissing=!s; if(s) S.settings=s; else if(S.user&&S.user.admin) store.saveSettings(DEFAULT_SETTINGS).catch(()=>{}); render(); });
 store.watchReviews(list => { S.reviews=list; render(); });
-store.watchProducts(list => { S.products=list.sort((a,b)=>a.name.localeCompare(b.name,"ar")); S.productsLoaded=true; checkNewProducts(); syncSold(); render(); });
+setTimeout(()=>{ maybeWelcome(); setupPush(); }, 2500);
+store.watchProducts(list => { S.products=list.sort((a,b)=>a.name.localeCompare(b.name,"ar")); S.productsLoaded=true; checkNewProducts(); syncSold(); render(); setTimeout(maybeWelcome,1200); });
 store.onUser(u => {
   const wasAdmin = S.user && S.user.admin;
   if(!u.admin) document.title="دكان عبود";
@@ -1066,7 +1095,7 @@ if(window.DUKKAN_HOSTED && history.pushState){
 
 /* ---------------- install as app ---------------- */
 let deferred=null;
-window.addEventListener("beforeinstallprompt", e=>{ e.preventDefault(); deferred=e; $("#install").hidden=false; });
+window.addEventListener("beforeinstallprompt", e=>{ e.preventDefault(); deferred=e; $("#install").hidden=false; if(S.sheet&&S.sheet.kind==="welcome") renderSheet(); });
 async function doInstall(){ if(!deferred) return; deferred.prompt(); await deferred.userChoice; deferred=null; $("#install").hidden=true; }
 if("serviceWorker" in navigator && window.DUKKAN_HOSTED){
   navigator.serviceWorker.register("sw.js").then(reg=>{ reg.update().catch(()=>{}); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) reg.update().catch(()=>{}); }); }).catch(()=>{});
