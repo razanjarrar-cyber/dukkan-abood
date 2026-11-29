@@ -1,0 +1,31 @@
+name: Push notifications
+
+# Every few minutes: tell shoppers about new products and offers (tools/push-notify.js).
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Extra args (--dry or --probe)"
+        type: string
+        default: ""
+
+concurrency: push-notify
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Write service account key
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - run: cd tools && npm i --no-save --silent firebase-admin@12 && node push-notify.js ${{ inputs.args }}
