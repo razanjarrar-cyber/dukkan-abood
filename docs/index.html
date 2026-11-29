@@ -604,7 +604,13 @@ function purchasesHTML(id){
       <div class="nm"><b>${i===0?"أول شراء":"شراء"} · ${fmtD(x.date)}</b>
         <div class="muted" style="font-size:.9rem">${num(x.packs||1)} علبة × ${money(x.packPrice)} · ${num(x.units)} حبة بالعلبة</div></div>
       <div style="text-align:end"><b>${num((+x.units||0)*(+x.packs||1))}</b> حبة<div class="muted" style="font-size:.85rem">${money(x.unitCost)} للحبة · المجموع ${money((+x.packPrice||0)*(+x.packs||1))}</div></div>
-      <div style="flex-basis:100%;text-align:end">${S.confirmPur===id+":"+i?`<span class="muted" style="font-size:.85rem">بينقص ${num((+x.units||0)*(+x.packs||1))} حبة من المخزون وبيرجع ${money((+x.packPrice||0)*(+x.packs||1))} للصندوق. </span><button type="button" class="danger" style="padding:2px 10px" data-delpur="${id}:${i}">أكيد احذف</button> <button type="button" class="ghost" style="padding:2px 10px" data-act="nodelpur">لا</button>`:`<button type="button" class="ghost" style="padding:2px 10px;color:var(--bad)" data-askdelpur="${id}:${i}">حذف هالشراء</button>`}</div>
+      ${S.editPur===id+":"+i?`<div style="flex-basis:100%;display:flex;flex-direction:column;gap:8px;border-top:1px dashed var(--line);padding-top:8px">
+        <div class="two"><label>كم حبة بالعلبة؟<input type="number" min="1" inputmode="numeric" data-epf="units" value="${esc(S.epDraft.units)}"></label>
+          <label>سعر العلبة (₪)<input type="number" min="0" step="0.05" inputmode="decimal" data-epf="packPrice" value="${esc(S.epDraft.packPrice)}"></label></div>
+        <div class="two"><label>كم علبة؟<input type="number" min="1" inputmode="numeric" data-epf="packs" value="${esc(S.epDraft.packs)}"></label>
+          <label>التاريخ<input type="date" data-epf="date" value="${esc(S.epDraft.date)}"></label></div>
+        <div class="actions" style="justify-content:flex-end"><button type="button" class="primary" style="width:auto;padding:6px 16px" data-savepur="${id}:${i}">احفظ التعديل</button><button type="button" class="ghost" data-act="noeditpur">إلغاء</button></div></div>`:`
+      <div style="flex-basis:100%;text-align:end">${S.confirmPur===id+":"+i?`<span class="muted" style="font-size:.85rem">بينقص ${num((+x.units||0)*(+x.packs||1))} حبة من المخزون وبيرجع ${money((+x.packPrice||0)*(+x.packs||1))} للصندوق. </span><button type="button" class="danger" style="padding:2px 10px" data-delpur="${id}:${i}">أكيد احذف</button> <button type="button" class="ghost" style="padding:2px 10px" data-act="nodelpur">لا</button>`:`<button type="button" class="ghost" style="padding:2px 10px;color:var(--bad)" data-askdelpur="${id}:${i}">حذف هالشراء</button> <button type="button" class="ghost" style="padding:2px 10px" data-editpur="${id}:${i}">✏️ تعديل</button>`}</div>`}
     </div>`).join("")}</div>
     ${list.length>1?`<div class="muted" style="font-size:.85rem;margin-top:4px">المجموع: ${num(units)} حبة بـ ${money(spent)}</div>`:""}</div>`;
 }
@@ -887,7 +893,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-29.3";
+const APP_VERSION="2026-11-29.4";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -920,6 +926,7 @@ function shrink(file){ return new Promise((res,rej)=>{ const fr=new FileReader()
 
 /* ---------------- events ---------------- */
 document.addEventListener("input", ev=>{
+  if(ev.target.dataset && ev.target.dataset.epf && S.epDraft){ S.epDraft[ev.target.dataset.epf]=ev.target.value; return; }
   if(ev.target.id==="posq"&&S.sheet){ S.sheet.q=ev.target.value; $("#poslist").innerHTML=posListHTML(S.sheet); return; }
   if(ev.target.id==="posn"&&S.sheet){ S.sheet.name=ev.target.value; return; }
   if(ev.target.id==="q"){ S.q=ev.target.value; if(S.q.trim()){ S.cat=""; S.tag=""; S.offersOnly=false; S.newOnly=false; } const pos=ev.target.selectionStart; renderShop(); const q=$("#q"); q.focus(); q.setSelectionRange(pos,pos); }
@@ -953,6 +960,22 @@ document.addEventListener("click", async ev=>{
     if(d.posinc||d.posdec){ const sh=S.sheet, id=d.posinc||d.posdec, p=S.products.find(x=>x.id===id); sh.name=($("#posn")||{}).value||sh.name;
       sh.cart[id]=Math.max(0,Math.min((sh.cart[id]||0)+(d.posinc?1:-1), p?p.stock||0:0)); if(!sh.cart[id]) delete sh.cart[id]; $("#poslist").innerHTML=posListHTML(sh); $("#postotal").innerHTML=posTotalHTML(sh); return; }
     if(d.askdelpur){ if(S.editing) readProductForm(); S.confirmPur=d.askdelpur; return S.sheet?renderSheet():renderStock(); }
+    if(d.editpur){ if(S.editing) readProductForm(); const [id,iS]=d.editpur.split(":"), x=((S.costs[id]||{}).purchases||[])[+iS]; if(!x) return;
+      S.editPur=d.editpur; S.confirmPur=null; S.epDraft={units:x.units,packPrice:x.packPrice,packs:x.packs||1,date:x.date||todayStr()}; return S.sheet?renderSheet():renderStock(); }
+    if(d.savepur){ if(S.saving) return; const [id,iS]=d.savepur.split(":"), i=+iS, p=S.products.find(x=>x.id===id), c=S.costs[id]||{};
+      if(!p) return; if(S.editing) readProductForm();
+      const list=(c.purchases||[]).slice(), old=list[i]; if(!old) return; const e=S.epDraft;
+      const units=+e.units, packPrice=+e.packPrice, packs=+e.packs;
+      if(!(units>0)) return toast("اكتب كم حبة بالعلبة"); if(!(packs>0)) return toast("اكتب كم علبة"); if(e.packPrice===""||!(packPrice>=0)) return toast("اكتب سعر العلبة");
+      const oldU=(+old.units||0)*(+old.packs||1), newU=units*packs, pu=packPrice/units, oldStock=p.stock||0, oldCost=+c.unitCost||0;
+      const newStock=Math.max(0,oldStock-oldU+newU);
+      list[i]={...old,units,packPrice,packs,date:e.date||old.date,unitCost:r2(pu)};
+      let newCost = newStock>0 ? (oldStock*oldCost - oldU*(+old.unitCost||0) + newU*pu)/newStock : 0;
+      if(!(newCost>0) || !isFinite(newCost)){ const u=list.reduce((a,y)=>a+(+y.units||0)*(+y.packs||1),0); newCost = u ? list.reduce((a,y)=>a+(+y.packPrice||0)*(+y.packs||1),0)/u : 0; }
+      newCost=Math.round(newCost*1000)/1000;
+      t.disabled=true; S.saving=true; const {id:_,...rest}=p; try{ await store.saveProduct({id,...rest,stock:newStock},{...c,unitCost:newCost,purchases:list}); } finally{ S.saving=false; }
+      S.editPur=null; if(S.editing&&S.editing.id===id){ S.editing.stock=newStock; S.editing._cost=newCost; }
+      render(); return toast(`انحفظ التعديل. المخزون صار ${num(newStock)}`); }
     if(d.delpur){ if(S.saving) return; const [id,iS]=d.delpur.split(":"), i=+iS, p=S.products.find(x=>x.id===id), c=S.costs[id]||{};
       if(!p) return; if(S.editing) readProductForm();
       const list=(c.purchases||[]).slice(), x=list[i]; if(!x) return; list.splice(i,1);
@@ -977,6 +1000,7 @@ document.addEventListener("click", async ev=>{
       case "nodelexp": S.confirmExp=null; return render();
       case "openrv": S.sheet.rvOpen=true; renderSheet(); { const f=$("#rform"); if(f){ f.scrollIntoView({block:"center"}); } } return;
       case "nodelrev": readReviewDraft(); S.confirmRev=null; return renderSheet();
+      case "noeditpur": if(S.editing) readProductForm(); S.editPur=null; return S.sheet?renderSheet():renderStock();
       case "nodelpur": if(S.editing) readProductForm(); S.confirmPur=null; return S.sheet?renderSheet():renderStock();
       case "close": return closeSheet();
       case "cart": return openSheet({kind:"cart"});
