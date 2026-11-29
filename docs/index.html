@@ -431,16 +431,16 @@ function reviewsHTML(p){
   const r=ratingOf(p.id), me=S.user, mine=r.list.find(x=>x.uid===me.uid), dr=S.sheet.rv||(S.sheet.rv={stars:mine?mine.stars:0,text:mine?mine.text:"",name:mine?mine.name:(LS.get("dukkan-me",{}).name||"")});
   return `<h2 style="margin-top:18px">التقييمات</h2>
     ${r.n?`<div class="rating big">${starsHTML(r.avg)} <b>${num(Math.round(r.avg*10)/10)}</b> <span class="muted">من ${num(r.n)} ${r.n===1?"تقييم":"تقييمات"}</span></div>`:`<p class="muted">لسا ما حدا قيّم هالصنف.${me.admin?"":" كون أول واحد!"}</p>`}
-    ${me.admin?"":`<form class="panel" id="rform">
+    <div class="reviews">${r.list.map(x=>`<div class="review"><div class="row"><b>${esc(x.name||"زبون")}</b>${starsHTML(x.stars)}</div>
+      ${x.text?`<p>${esc(x.text)}</p>`:""}<div class="muted" style="font-size:.8rem">${new Date(x.createdAt).toLocaleDateString("ar-EG",{day:"numeric",month:"long"})}
+      ${me.admin||x.uid===me.uid?(S.confirmRev===x.id?` · <button class="linkbtn bad" data-delrev="${x.id}">أكيد احذف</button> <button class="linkbtn" data-act="nodelrev">لا</button>`:` · <button class="linkbtn bad" data-askdelrev="${x.id}">حذف</button>`):""}</div></div>`).join("")}</div>
+    ${me.admin?"":!S.sheet.rvOpen?`<button class="ghost" data-act="openrv" style="width:100%;margin-top:10px">${mine?"✏️ عدّل تقييمك":"✍️ اكتب تقييمك"}</button>`:`<form class="panel" id="rform" style="margin-top:10px">
       <b>${mine?"عدّل تقييمك":"شو رأيك فيه؟"}</b>
       <div class="starpick" role="radiogroup" aria-label="عدد النجوم">${[1,2,3,4,5].map(k=>`<button type="button" data-rstar="${k}" class="${dr.stars>=k?"on":""}" aria-label="${num(k)} نجوم" aria-checked="${dr.stars===k}" role="radio">★</button>`).join("")}</div>
       <label for="rn">اسمك<input id="rn" maxlength="40" value="${esc(dr.name)}" placeholder="مثلا: أم محمد"></label>
       <label for="rt">تعليقك<textarea id="rt" maxlength="500" placeholder="كيف كان الطعم؟ بتنصح فيه؟">${esc(dr.text)}</textarea></label>
       <button class="primary" type="submit">${mine?"احفظ التعديل":"انشر التقييم"}</button>
-    </form>`}
-    <div class="reviews">${r.list.map(x=>`<div class="review"><div class="row"><b>${esc(x.name||"زبون")}</b>${starsHTML(x.stars)}</div>
-      ${x.text?`<p>${esc(x.text)}</p>`:""}<div class="muted" style="font-size:.8rem">${new Date(x.createdAt).toLocaleDateString("ar-EG",{day:"numeric",month:"long"})}
-      ${me.admin||x.uid===me.uid?(S.confirmRev===x.id?` · <button class="linkbtn bad" data-delrev="${x.id}">أكيد احذف</button> <button class="linkbtn" data-act="nodelrev">لا</button>`:` · <button class="linkbtn bad" data-askdelrev="${x.id}">حذف</button>`):""}</div></div>`).join("")}</div>`;
+    </form>`}`;
 }
 const readReviewDraft = () => { if(S.sheet&&S.sheet.rv&&$("#rform")){ S.sheet.rv.name=$("#rn").value; S.sheet.rv.text=$("#rt").value; } };
 
@@ -861,7 +861,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-29.1";
+const APP_VERSION="2026-11-29.2";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -949,6 +949,7 @@ document.addEventListener("click", async ev=>{
     if(d.deltag!==undefined){ const s={...S.settings,tags:S.settings.tags.filter((_,i)=>i!==+d.deltag)}; return store.saveSettings(s); }
     switch(d.act){
       case "nodelexp": S.confirmExp=null; return render();
+      case "openrv": S.sheet.rvOpen=true; renderSheet(); { const f=$("#rform"); if(f){ f.scrollIntoView({block:"center"}); } } return;
       case "nodelrev": readReviewDraft(); S.confirmRev=null; return renderSheet();
       case "nodelpur": if(S.editing) readProductForm(); S.confirmPur=null; return S.sheet?renderSheet():renderStock();
       case "close": return closeSheet();
@@ -999,7 +1000,7 @@ document.addEventListener("submit", async ev=>{
       S.offerPick=""; render(); return toast("العرض شغّال 🔥"); }
     if(f.id==="rform"){ readReviewDraft(); const dr=S.sheet.rv; if(!(dr.stars>=1)) return toast("اختار كم نجمة");
       btn.disabled=true; await store.saveReview({pid:S.sheet.id,uid:S.user.uid,name:(dr.name.trim()||"زبون").slice(0,40),stars:dr.stars,text:dr.text.trim().slice(0,500)});
-      document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); renderSheet(); return toast("شكرا على تقييمك ⭐"); }
+      document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); S.sheet.rvOpen=false; renderSheet(); return toast("شكرا على تقييمك ⭐"); }
     if(f.id==="expform"){ const desc=$("#exd").value.trim(), amount=+$("#exa").value; if(!desc) return toast("اكتب شو المصروف"); if(!(amount>0)) return toast("اكتب المبلغ");
       btn.disabled=true; const fi=finance(); await store.saveFinance({...fi,expenses:[...(fi.expenses||[]),{desc,amount,date:$("#ext").value||todayStr()}]}); btn.disabled=false; render(); return toast("انضاف المصروف"); }
     if(f.id==="capform"){ const v=$("#cap").value; if(v===""||isNaN(+v)) return toast("اكتب رقم"); btn.disabled=true; await store.saveFinance({...finance(),capital:+v,capitalSetAt:todayStr()}); btn.disabled=false; return toast("انحفظ رأس المال"); }
