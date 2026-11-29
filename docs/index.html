@@ -205,6 +205,20 @@ input[type=number],input[type=tel]{direction:ltr;text-align:right}
 .card .price s{font-size:.85rem}
 .card h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
 .card h3{min-height:calc(2 * 1.35em)}
+.rating{display:flex;align-items:center;gap:4px;font-size:.85rem}
+.rating.big{font-size:1.1rem;gap:8px}
+.stars{display:inline-flex;letter-spacing:1px}
+.stars i{font-style:normal;color:var(--line)}
+.stars i.on{color:#F5A400}
+.stars i.half{background:linear-gradient(270deg,#F5A400 50%,var(--line) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.starpick{display:flex;gap:6px}
+.starpick button{border:0;background:transparent;font-size:2.1rem;line-height:1;color:var(--line);padding:2px;min-width:44px;min-height:44px}
+.starpick button.on{color:#F5A400}
+.reviews{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.review{background:var(--bg);border-radius:14px;padding:10px 12px}
+.review p{margin:4px 0}
+.linkbtn{border:0;background:transparent;padding:0 2px;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+.linkbtn.bad{color:var(--bad)}
 .thumb.big{width:72px;height:72px}
 .pill.p-new{background:color-mix(in srgb,var(--sun) 35%,transparent)}
 .pill.p-out{background:color-mix(in srgb,var(--accent) 25%,transparent)}
@@ -269,9 +283,9 @@ function localStore(){
   const K = "dukkan-abood-demo-v2";
   let db; try{ db = JSON.parse(localStorage.getItem(K)); }catch(e){}
   if(!db) db = demoData();
-  const subs = {p:[],o:[],s:[],c:[],u:[]};
+  const subs = {p:[],o:[],s:[],c:[],u:[],r:[]};
   const save = () => { try{ localStorage.setItem(K, JSON.stringify(db)); }catch(e){} };
-  const emit = () => { subs.p.forEach(f=>f(db.products.slice())); subs.s.forEach(f=>f(db.settings)); subs.c.forEach(f=>f({...db.costs})); subs.o.forEach(f=>f()); };
+  const emit = () => { subs.p.forEach(f=>f(db.products.slice())); subs.s.forEach(f=>f(db.settings)); subs.c.forEach(f=>f({...db.costs})); subs.o.forEach(f=>f()); subs.r.forEach(f=>f((db.reviews||[]).slice())); };
   return {
     demo:true,
     onUser(f){ subs.u.push(f); f(db.admin ? {uid:"abood",name:"عبود",admin:true} : {uid:db.guest||(db.guest=uid()),anon:true}); },
@@ -287,6 +301,9 @@ function localStore(){
     async saveProduct(p, cost){ const id=p.id||uid(); const {id:_,...data}=p; const i=db.products.findIndex(x=>x.id===id);
       if(i>=0) db.products[i]={id,...data}; else db.products.push({id,...data}); if(cost) db.costs[id]=cost; save(); emit(); return id; },
     async deleteProduct(id){ db.products=db.products.filter(p=>p.id!==id); delete db.costs[id]; save(); emit(); },
+    watchReviews(f){ subs.r.push(f); f((db.reviews||[]).slice()); },
+    async saveReview(r){ const id=r.pid+"_"+r.uid; db.reviews=(db.reviews||[]).filter(x=>x.id!==id); db.reviews.push({...r,id,createdAt:Date.now()}); save(); emit(); },
+    async deleteReview(id){ db.reviews=(db.reviews||[]).filter(x=>x.id!==id); save(); emit(); },
     async placeOrder(o){ const id=uid(); db.orders.push({...o,id,createdAt:Date.now(),status:"new"}); save(); emit(); return id; },
     async setStatus(o,status){ const x=db.orders.find(y=>y.id===o.id); if(!x) return;
       if(status===x.status) return; const had=takenOut(x), want=OUT_STATES.includes(status);
@@ -325,6 +342,10 @@ function firebaseStore(){
     async saveProduct(p,cost){ const {id,...data}=p; const ref = id ? fs.collection("products").doc(id) : fs.collection("products").doc();
       const b=fs.batch(); b.set(ref,data); if(cost) b.set(fs.collection("costs").doc(ref.id),cost); await b.commit(); return ref.id; },
     async deleteProduct(id){ const b=fs.batch(); b.delete(fs.collection("products").doc(id)); b.delete(fs.collection("costs").doc(id)); await b.commit(); },
+    // Reviews are public. If the reviews rule isn't published yet the shop just shows none.
+    watchReviews(f){ fs.collection("reviews").onSnapshot(s=>f(s.docs.map(d=>{ const x=d.data(); return {id:d.id,...x,createdAt:ms(x.createdAt)}; })), e=>{ console.warn("reviews",e); f([]); }); },
+    async saveReview(r){ await fs.collection("reviews").doc(r.pid+"_"+r.uid).set({...r,createdAt:TS()}); },
+    async deleteReview(id){ await fs.collection("reviews").doc(id).delete(); },
     async placeOrder(o){ const r=await fs.collection("orders").add({...o,status:"new",createdAt:TS()}); return r.id; },
     async setStatus(o,status){
       const ref=fs.collection("orders").doc(o.id);
@@ -374,7 +395,7 @@ function demoData(){
 
 /* ---------------- state ---------------- */
 const S = {user:null, settings:DEFAULT_SETTINGS, settingsLoaded:false, products:[], costs:{}, orders:[], cart:{}, tab:"shop",
-  q:"", cat:"", tag:"", offersOnly:false, editing:null, sheet:null, period:"month", offerPick:""};
+  q:"", cat:"", tag:"", offersOnly:false, editing:null, sheet:null, period:"month", offerPick:"", reviews:[]};
 const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
 S.cart = LS.get("dukkan-cart",{}); const saveCart=()=>LS.set("dukkan-cart",S.cart);
 let unOrders=null, unCosts=null;
@@ -403,6 +424,26 @@ function syncSold(){ // admin keeps each product's public "sold" counter in line
 const unitCost = id => (S.costs[id]||{}).unitCost || 0;
 
 /* ---------------- render ---------------- */
+const ratingOf = pid => { const list=S.reviews.filter(r=>r.pid===pid).sort((a,b)=>b.createdAt-a.createdAt);
+  return {n:list.length, avg:list.length?list.reduce((a,r)=>a+(+r.stars||0),0)/list.length:0, list}; };
+const starsHTML = v => `<span class="stars" aria-label="${num(Math.round(v*10)/10)} من ٥">${[1,2,3,4,5].map(k=>`<i class="${v>=k-0.25?"on":v>=k-0.75?"half":""}">★</i>`).join("")}</span>`;
+function reviewsHTML(p){
+  const r=ratingOf(p.id), me=S.user, mine=r.list.find(x=>x.uid===me.uid), dr=S.sheet.rv||(S.sheet.rv={stars:mine?mine.stars:0,text:mine?mine.text:"",name:mine?mine.name:(LS.get("dukkan-me",{}).name||"")});
+  return `<h2 style="margin-top:18px">التقييمات</h2>
+    ${r.n?`<div class="rating big">${starsHTML(r.avg)} <b>${num(Math.round(r.avg*10)/10)}</b> <span class="muted">من ${num(r.n)} ${r.n===1?"تقييم":"تقييمات"}</span></div>`:`<p class="muted">لسا ما حدا قيّم هالصنف.${me.admin?"":" كون أول واحد!"}</p>`}
+    ${me.admin?"":`<form class="panel" id="rform">
+      <b>${mine?"عدّل تقييمك":"شو رأيك فيه؟"}</b>
+      <div class="starpick" role="radiogroup" aria-label="عدد النجوم">${[1,2,3,4,5].map(k=>`<button type="button" data-rstar="${k}" class="${dr.stars>=k?"on":""}" aria-label="${num(k)} نجوم" aria-checked="${dr.stars===k}" role="radio">★</button>`).join("")}</div>
+      <label for="rn">اسمك<input id="rn" maxlength="40" value="${esc(dr.name)}" placeholder="مثلا: أم محمد"></label>
+      <label for="rt">تعليقك<textarea id="rt" maxlength="500" placeholder="كيف كان الطعم؟ بتنصح فيه؟">${esc(dr.text)}</textarea></label>
+      <button class="primary" type="submit">${mine?"احفظ التعديل":"انشر التقييم"}</button>
+    </form>`}
+    <div class="reviews">${r.list.map(x=>`<div class="review"><div class="row"><b>${esc(x.name||"زبون")}</b>${starsHTML(x.stars)}</div>
+      ${x.text?`<p>${esc(x.text)}</p>`:""}<div class="muted" style="font-size:.8rem">${new Date(x.createdAt).toLocaleDateString("ar-EG",{day:"numeric",month:"long"})}
+      ${me.admin||x.uid===me.uid?(S.confirmRev===x.id?` · <button class="linkbtn bad" data-delrev="${x.id}">أكيد احذف</button> <button class="linkbtn" data-act="nodelrev">لا</button>`:` · <button class="linkbtn bad" data-askdelrev="${x.id}">حذف</button>`):""}</div></div>`).join("")}</div>`;
+}
+const readReviewDraft = () => { if(S.sheet&&S.sheet.rv&&$("#rform")){ S.sheet.rv.name=$("#rn").value; S.sheet.rv.text=$("#rt").value; } };
+
 function render(){
   const u=S.user; if(!u) return;
   $("#who").hidden=!u.admin; $("#who").className="chip admin"; $("#who").innerHTML='👑 عبود <button class="ghost" id="out" style="padding:0 8px;border:0">خروج</button>';
@@ -415,7 +456,7 @@ function render(){
   const contact=$("#contact"); contact.hidden = u.admin || !waNum(); contact.href = waLink("مرحبا عبود 👋");
   const views={shop:renderShop,mine:renderOrders,orders:renderOrders,stock:renderStock,offers:renderOffers,reports:renderReports,settings:renderSettings};
   (views[S.tab]||renderShop)();
-  if(S.sheet) renderSheet();
+  if(S.sheet && !(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#rform"))) renderSheet();
 }
 
 function renderShop(){
@@ -441,6 +482,7 @@ function renderShop(){
         ${offerOn(p)?`<span class="offer-badge">${esc(p.offer.label||"عرض")}</span>`:""}
         ${best.includes(p.id)?`<span class="offer-badge best-badge">⭐ الأكثر طلبا</span>`:""}
         <h3>${esc(p.name)}</h3>
+        ${(r=>r.n?`<div class="rating">${starsHTML(r.avg)} <span class="muted">${num(Math.round(r.avg*10)/10)} (${num(r.n)})</span></div>`:"")(ratingOf(p.id))}
         ${(p.tags||[]).length?`<div class="tags">${p.tags.map(t=>`<span class="tag">${esc(tagEmoji(t))} ${esc(t)}</span>`).join("")}</div>`:""}
         <div class="foot">
           <span class="muted status">${u.admin?`المخزون: ${num(p.stock||0)}${p.active===false?" · مخفي":""}`:S.cart[p.id]&&inStock(p)?`بالسلة: ${num(Math.min(S.cart[p.id],p.stock))}`:!inStock(p)?`<span class="out">انتهت الكمية</span>`:lowStock(p)?`<span class="low">قارب على الانتهاء</span>`:""}</span>
@@ -708,7 +750,7 @@ function renderSheet(){
       ${(p.tags||[]).length?`<div class="tags" style="margin-top:8px">${p.tags.map(t=>`<span class="tag">${esc(tagEmoji(t))} ${esc(t)}</span>`).join("")}</div>`:""}
       ${p.desc?`<p>${esc(p.desc)}</p>`:""}
       <div class="total"><span>${offerOn(p)?esc(p.offer.label||"عرض"):"السعر"}</span><span>${money(priceOf(p))}${offerOn(p)?` <s class="muted" style="font-weight:400">${money(p.price)}</s>`:""}</span></div>
-      ${S.user.admin?`<div class="muted" style="margin-bottom:8px">المخزون الحالي: <b>${num(p.stock||0)}</b> حبة · تكلفة الحبة ${money(unitCost(p.id))}</div>${purchasesHTML(p.id)}<button class="primary" data-edit="${p.id}" style="margin-top:10px">تعديل الصنف / إضافة مخزون</button>`:inStock(p)?`${bestIds().includes(p.id)?`<p class="low" style="color:var(--accent)">⭐ الأكثر طلبا</p>`:""}${lowStock(p)?`<p class="low">قارب على الانتهاء، الحق حالك</p>`:""}<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}`;
+      ${S.user.admin?`<div class="muted" style="margin-bottom:8px">المخزون الحالي: <b>${num(p.stock||0)}</b> حبة · تكلفة الحبة ${money(unitCost(p.id))}</div>${purchasesHTML(p.id)}<button class="primary" data-edit="${p.id}" style="margin-top:10px">تعديل الصنف / إضافة مخزون</button>`:inStock(p)?`${bestIds().includes(p.id)?`<p class="low" style="color:var(--accent)">⭐ الأكثر طلبا</p>`:""}${lowStock(p)?`<p class="low">قارب على الانتهاء، الحق حالك</p>`:""}<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}${reviewsHTML(p)}`;
   } else if(sh.kind==="cart"){ const lines=cartLines();
     h=`<div class="row"><h2>السلة 🛒</h2><button class="ghost" data-act="close">سكّر</button></div>
       ${lines.length?lines.map(l=>`<div class="line"><span class="thumb">${pic(l)}</span><div class="nm"><b>${esc(l.name)}</b><div class="muted">${money(l.unit)}</div></div>
@@ -819,7 +861,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-28.28";
+const APP_VERSION="2026-11-29.1";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -874,6 +916,9 @@ document.addEventListener("click", async ev=>{
     if(t.id==="install") return doInstall();
     if(d.add){ ev.stopPropagation(); { const p=S.products.find(x=>x.id===d.add); if(!p||!inStock(p)) return toast("انتهت الكمية"); if((S.cart[d.add]||0)>=p.stock) return toast("ما في كمية أكثر من هيك"); } S.cart[d.add]=(S.cart[d.add]||0)+1; saveCart(); if(d.close) closeSheet(); render(); const c=$("#cartBtn"); c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); return; }
     if(d.open) return openSheet({kind:"product",id:d.open});
+    if(d.rstar){ readReviewDraft(); S.sheet.rv.stars=+d.rstar; return renderSheet(); }
+    if(d.askdelrev){ readReviewDraft(); S.confirmRev=d.askdelrev; return renderSheet(); }
+    if(d.delrev){ readReviewDraft(); S.confirmRev=null; t.disabled=true; await store.deleteReview(d.delrev); if(S.sheet&&S.sheet.rv&&d.delrev.endsWith("_"+S.user.uid)) S.sheet.rv=null; renderSheet(); return toast("انحذف التقييم"); }
     if(d.order) return openSheet({kind:"order",id:d.order});
     if(d.tab){ S.tab=d.tab; S.editing=null; window.scrollTo(0,0); return render(); }
     if(d.cat!==undefined){ S.cat=d.cat; S.q=""; S.newOnly=false; return render(); }
@@ -904,6 +949,7 @@ document.addEventListener("click", async ev=>{
     if(d.deltag!==undefined){ const s={...S.settings,tags:S.settings.tags.filter((_,i)=>i!==+d.deltag)}; return store.saveSettings(s); }
     switch(d.act){
       case "nodelexp": S.confirmExp=null; return render();
+      case "nodelrev": readReviewDraft(); S.confirmRev=null; return renderSheet();
       case "nodelpur": if(S.editing) readProductForm(); S.confirmPur=null; return S.sheet?renderSheet():renderStock();
       case "close": return closeSheet();
       case "cart": return openSheet({kind:"cart"});
@@ -951,6 +997,9 @@ document.addEventListener("submit", async ev=>{
       const op=+$("#oprice").value; if(!(op>0&&op<p.price)) return toast("سعر العرض لازم يكون أقل من "+money(p.price));
       const {id,...rest}=p; btn.disabled=true; await store.saveProduct({id,...rest,offer:{price:op,until:$("#ountil").value||"",label:$("#olabel").value.trim()||"عرض"}});
       S.offerPick=""; render(); return toast("العرض شغّال 🔥"); }
+    if(f.id==="rform"){ readReviewDraft(); const dr=S.sheet.rv; if(!(dr.stars>=1)) return toast("اختار كم نجمة");
+      btn.disabled=true; await store.saveReview({pid:S.sheet.id,uid:S.user.uid,name:(dr.name.trim()||"زبون").slice(0,40),stars:dr.stars,text:dr.text.trim().slice(0,500)});
+      document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); renderSheet(); return toast("شكرا على تقييمك ⭐"); }
     if(f.id==="expform"){ const desc=$("#exd").value.trim(), amount=+$("#exa").value; if(!desc) return toast("اكتب شو المصروف"); if(!(amount>0)) return toast("اكتب المبلغ");
       btn.disabled=true; const fi=finance(); await store.saveFinance({...fi,expenses:[...(fi.expenses||[]),{desc,amount,date:$("#ext").value||todayStr()}]}); btn.disabled=false; render(); return toast("انضاف المصروف"); }
     if(f.id==="capform"){ const v=$("#cap").value; if(v===""||isNaN(+v)) return toast("اكتب رقم"); btn.disabled=true; await store.saveFinance({...finance(),capital:+v,capitalSetAt:todayStr()}); btn.disabled=false; return toast("انحفظ رأس المال"); }
@@ -978,6 +1027,7 @@ function arabicError(err){
 
 function start(){
 store.watchSettings(s => { S.settingsLoaded=true; S.settingsMissing=!s; if(s) S.settings=s; else if(S.user&&S.user.admin) store.saveSettings(DEFAULT_SETTINGS).catch(()=>{}); render(); });
+store.watchReviews(list => { S.reviews=list; render(); });
 store.watchProducts(list => { S.products=list.sort((a,b)=>a.name.localeCompare(b.name,"ar")); S.productsLoaded=true; checkNewProducts(); syncSold(); render(); });
 store.onUser(u => {
   const wasAdmin = S.user && S.user.admin;
