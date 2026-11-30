@@ -742,6 +742,12 @@ function renderSettings(){
       <div class="muted" style="font-size:.85rem">بالصيغة الدولية بدون + (مثلا 970599123456). عليه بتوصل الطلبات وكبسة "تواصل مع عبود".</div>
       <button class="primary" type="submit">احفظ الرقم</button>
     </form>
+    <h2>إشعارات الزبائن الفورية</h2>
+    <form class="panel" id="pkform">
+      <div class="muted" style="font-size:.9rem">${finance().pushKey?"✅ مفعّلة: لما تضيف صنف أو عرض، الإشعار بيوصل للزبائن خلال دقيقة تقريبا.":"بدون المفتاح، إشعار الأصناف الجديدة والعروض بيتأخر (أحيانا ساعات). حط مفتاح GitHub هون عشان يوصل خلال دقيقة."}</div>
+      <label for="pkey">مفتاح GitHub<input id="pkey" type="password" dir="ltr" autocomplete="off" placeholder="${finance().pushKey?"•••••••• (محفوظ)":"github_pat_..."}"></label>
+      <button class="primary" type="submit">احفظ المفتاح</button>
+    </form>
     <h2>رأس المال</h2>
     <form class="panel" id="capform">
       <label for="cap">رأس مال الدكان (₪)<input id="cap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(finance().capital??"")}" placeholder="مثلا 500"></label>
@@ -864,6 +870,13 @@ function notifyStatusText(){
   return "فعّل الإشعارات عشان يوصلك تنبيه أول ما يوصل طلب جديد.";
 }
 function notifyBanner(){ return notifPerm()==="default" ? `<div class="demo" style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px"><span>🔔 فعّل الإشعارات عشان تعرف أول ما يوصل طلب.</span><button class="cartbtn" data-act="notify">فعّل</button></div>` : ""; }
+// Ask GitHub to run the push sender now (tools/push-notify.js). The key is a fine-grained token limited to Actions on this repo, kept in admin-only costs/_finance.
+let pingT=null;
+function pingPush(now){ const key=finance().pushKey; if(!key||store.demo) return Promise.resolve("no key");
+  const go=()=>fetch("https://api.github.com/repos/razanjarrar-cyber/dukkan-abood/actions/workflows/push-notify.yml/dispatches",{method:"POST",
+    headers:{Authorization:"Bearer "+key,Accept:"application/vnd.github+json","Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:{args:""}})})
+    .then(r=>r.status===204?true:("HTTP "+r.status)).catch(e=>String(e.message||e));
+  if(now) return go(); clearTimeout(pingT); pingT=setTimeout(go,4000); return Promise.resolve(true); }
 async function askNotify(){ try{ const r=await Notification.requestPermission(); toast(r==="granted"?"تمام، الإشعارات شغالة 🔔":"ما انفعلت الإشعارات"); if(r==="granted") setupPush(); }catch(e){ toast("هالمتصفح ما بيدعم الإشعارات"); } }
 function setupPush(){ const u=S.user; if(!u||u.admin||notifPerm()!=="granted") return; store.enablePush(u).then(ok=>{ S.pushOn=ok; }).catch(e=>console.warn("push",e)); }
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
@@ -893,7 +906,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-30.1";
+const APP_VERSION="2026-11-30.2";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1044,15 +1057,18 @@ document.addEventListener("submit", async ev=>{
         purchases.push({date:todayStr(),units:+b.units,packPrice:+b.packPrice,packs:+b.packs||1,unitCost:r2(pu)}); }
       const {_cost,_buy,confirmDel,...p}=e; p.price=+p.price; p.stock=stock; if(!p.id&&!p.createdAt) p.createdAt=Date.now();
       S.saving=true; btn.disabled=true; try{ await store.saveProduct(p,{unitCost:Math.round(cost*1000)/1000,purchases}); } finally{ S.saving=false; }
-      S.editing=null; render(); return toast(units?`انحفظ ✅ وانضاف ${num(units)} حبة للمخزون`:"انحفظ ✅");
+      S.editing=null; render(); pingPush(); return toast(units?`انحفظ ✅ وانضاف ${num(units)} حبة للمخزون`:"انحفظ ✅");
     }
     if(f.id==="oform"){ const p=S.products.find(x=>x.id===$("#opick").value); if(!p) return toast("اختار صنف");
       const op=+$("#oprice").value; if(!(op>0&&op<p.price)) return toast("سعر العرض لازم يكون أقل من "+money(p.price));
       const {id,...rest}=p; btn.disabled=true; await store.saveProduct({id,...rest,offer:{price:op,until:$("#ountil").value||"",label:$("#olabel").value.trim()||"عرض"}});
-      S.offerPick=""; render(); return toast("العرض شغّال 🔥"); }
+      S.offerPick=""; render(); pingPush(); return toast("العرض شغّال 🔥"); }
     if(f.id==="rform"){ readReviewDraft(); const dr=S.sheet.rv; if(!(dr.stars>=1)) return toast("اختار كم نجمة");
       btn.disabled=true; await store.saveReview({pid:S.sheet.id,uid:S.user.uid,name:(dr.name.trim()||"زبون").slice(0,40),stars:dr.stars,text:dr.text.trim().slice(0,500)});
       document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); S.sheet.rvOpen=false; renderSheet(); return toast("شكرا على تقييمك ⭐"); }
+    if(f.id==="pkform"){ const v=$("#pkey").value.trim(); if(v && !/^(github_pat_|ghp_)/.test(v)) return toast("هاد مش مفتاح GitHub. لازم يبلش بـ github_pat_");
+      btn.disabled=true; await store.saveFinance({...finance(),pushKey:v}); btn.disabled=false; render(); if(!v) return toast("انشال المفتاح");
+      const r=await pingPush(true); return toast(r===true?"انحفظ ✅ والمفتاح شغال":"انحفظ، بس GitHub رفض المفتاح: "+r); }
     if(f.id==="expform"){ const desc=$("#exd").value.trim(), amount=+$("#exa").value; if(!desc) return toast("اكتب شو المصروف"); if(!(amount>0)) return toast("اكتب المبلغ");
       btn.disabled=true; const fi=finance(); await store.saveFinance({...fi,expenses:[...(fi.expenses||[]),{desc,amount,date:$("#ext").value||todayStr()}]}); btn.disabled=false; render(); return toast("انضاف المصروف"); }
     if(f.id==="capform"){ const v=$("#cap").value; if(v===""||isNaN(+v)) return toast("اكتب رقم"); btn.disabled=true; await store.saveFinance({...finance(),capital:+v,capitalSetAt:todayStr()}); btn.disabled=false; return toast("انحفظ رأس المال"); }
