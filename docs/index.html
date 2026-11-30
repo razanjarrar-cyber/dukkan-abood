@@ -477,7 +477,7 @@ function renderShop(){
   if(S.offersOnly) list=list.filter(offerOn);
   if(S.newOnly) list=list.filter(p=>S.newIds.includes(p.id));
   if(q) list=list.filter(p=>(p.name+" "+(p.desc||"")).includes(q));
-  list.sort((a,b)=>(inStock(b)-inStock(a)) || (offerOn(b)-offerOn(a)));
+  list.sort((a,b)=>(inStock(b)-inStock(a)) || (offerOn(b)-offerOn(a)) || ((b.createdAt||0)-(a.createdAt||0)));
   const hasOffers=S.products.some(offerOn), best=bestIds();
   $("#view").innerHTML=`
     ${!u.admin&&S.newIds.length?`<div class="demo newbar"><span>🆕 نزل ${S.newIds.length===1?"صنف جديد":num(S.newIds.length)+" أصناف جديدة"} عالدكان</span><span class="actions"><button class="cartbtn" data-act="seeNew">${S.newOnly?"اعرض الكل":"شوفهم"}</button><button class="ghost" data-act="dismissNew" aria-label="خلص شفتهم">✕</button></span></div>`:""}
@@ -893,7 +893,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-29.4";
+const APP_VERSION="2026-11-30.1";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1042,7 +1042,7 @@ document.addEventListener("submit", async ev=>{
       const b=e._buy, units=(+b.units||0)*(+b.packs||0); let cost=e._cost, stock=e.stock, purchases=((S.costs[e.id]||{}).purchases||[]).slice(-499);
       if(+b.units>0 && b.packPrice!==""){ const pu=(+b.packPrice)/(+b.units); cost = stock+units>0 ? (stock*cost+units*pu)/(stock+units) : pu; stock+=units;
         purchases.push({date:todayStr(),units:+b.units,packPrice:+b.packPrice,packs:+b.packs||1,unitCost:r2(pu)}); }
-      const {_cost,_buy,confirmDel,...p}=e; p.price=+p.price; p.stock=stock;
+      const {_cost,_buy,confirmDel,...p}=e; p.price=+p.price; p.stock=stock; if(!p.id&&!p.createdAt) p.createdAt=Date.now();
       S.saving=true; btn.disabled=true; try{ await store.saveProduct(p,{unitCost:Math.round(cost*1000)/1000,purchases}); } finally{ S.saving=false; }
       S.editing=null; render(); return toast(units?`انحفظ ✅ وانضاف ${num(units)} حبة للمخزون`:"انحفظ ✅");
     }
