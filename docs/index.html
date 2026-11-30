@@ -663,7 +663,10 @@ function renderReports(){
   const rows=Object.values(by).sort((a,b)=>(b.sales-b.cost)-(a.sales-a.cost));
   const stockValue=S.products.reduce((a,p)=>a+(p.stock||0)*unitCost(p.id),0), stockSale=S.products.reduce((a,p)=>a+(p.stock||0)*priceOf(p),0);
   const P={today:"اليوم",week:"آخر 7 أيام",month:"هالشهر",all:"من الأول"};
-  $("#view").innerHTML=`<h2>تقارير الربح</h2>
+  const cb=cashBox();
+  $("#view").innerHTML=`<div class="panel" style="margin-bottom:12px"><div class="row"><b>💰 بالصندوق هلأ</b><b style="font-size:1.5rem;${cb.cash<0?"color:var(--bad)":"color:var(--ok)"}">${money(cb.cash)}</b></div>
+      <div class="muted" style="font-size:.85rem">${cb.set?`رأس المال ${money(cb.capital)} + `:""}المبيعات ${money(cb.sales)} − البضاعة ${money(cb.spent)} − المصاريف ${money(cb.expenses)}</div></div>
+    <h2>تقارير الربح</h2>
     <div class="periods">${Object.entries(P).map(([k,t])=>`<button class="ghost" style="${S.period===k?"background:var(--fg);color:var(--bg);border-color:var(--fg)":""}" data-period="${k}">${t}</button>`).join("")}</div>
     <div class="stats">
       <div class="stat"><b>${money(sales)}</b>المبيعات</div>
@@ -716,7 +719,6 @@ function cashBox(){
 }
 function capitalHTML(){
   const c=cashBox();
-  if(!c.set) return `<h2>رأس المال</h2><div class="empty" style="padding:16px">حط رأس المال من الإعدادات عشان أحسبلك الصندوق والربح عليه.</div>`;
   return `<h2>رأس المال والصندوق</h2>
     <div class="stats">
       <div class="stat"><b>${money(c.capital)}</b>رأس المال</div>
@@ -727,6 +729,7 @@ function capitalHTML(){
       <div class="stat"><b>${money(c.stockValue)}</b>بضاعة بالرفوف (بالتكلفة)</div>
       <div class="stat profit"><b style="${c.gain<0?"color:var(--bad)":""}">${money(c.gain)}</b>الربح على رأس المال${c.capital?` (${num(Math.round(c.gain/c.capital*100))}٪)`:""}</div>
     </div>
+    ${c.set?"":`<p class="muted" style="font-size:.9rem">ما حطيت رأس المال لسا، فحسبناه صفر. بتقدر تحطه من الإعدادات.</p>`}
     <p class="muted" style="font-size:.9rem">الصندوق = رأس المال + المبيعات − اللي اشتريت فيه بضاعة − المصاريف. الربح = الصندوق + قيمة البضاعة بالرفوف − رأس المال.${c.cash<0?` <b style="color:var(--bad)">الصندوق بالسالب: يعني اشتريت بضاعة بأكثر من رأس المال والمبيعات.</b>`:""}</p>`;
 }
 
@@ -906,7 +909,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-30.2";
+const APP_VERSION="2026-11-30.3";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
