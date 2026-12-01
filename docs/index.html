@@ -405,7 +405,7 @@ function demoData(){
 
 /* ---------------- state ---------------- */
 const S = {user:null, settings:DEFAULT_SETTINGS, settingsLoaded:false, products:[], costs:{}, orders:[], cart:{}, tab:"shop",
-  q:"", cat:"", tag:"", offersOnly:false, editing:null, sheet:null, period:"month", offerPick:"", reviews:[]};
+  q:"", cat:"", tag:"", offersOnly:false, editing:null, sheet:null, period:"all", offerPick:"", reviews:[]};
 const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
 S.cart = LS.get("dukkan-cart",{}); const saveCart=()=>LS.set("dukkan-cart",S.cart);
 let unOrders=null, unCosts=null;
@@ -758,6 +758,7 @@ function renderReports(){
       <label for="exd">شو المصروف<input id="exd" required placeholder="مثلا: أكياس، مواصلات، كهربا"></label>
       <div class="two"><label for="exa">المبلغ (₪)<input id="exa" type="number" min="0" step="0.5" required inputmode="decimal"></label>
         <label for="ext">التاريخ<input id="ext" type="date" value="${todayStr()}"></label></div>
+      <div class="muted" style="font-size:.85rem">مشتريات البضاعة لا تسجلها هون: بتنحسب لحالها لما تضيف مخزون للصنف. هون بس المصاريف الثانية (أكياس، مواصلات...).</div>
       <button class="primary" type="submit">أضف المصروف</button>
     </form>
     <h3 style="margin:14px 0 6px">سجل المصاريف</h3>
@@ -797,7 +798,7 @@ function cashBox(){
 }
 function capitalHTML(){
   const c=cashBox();
-  return `<h2>رأس المال والصندوق</h2>
+  return `<h2>رأس المال والصندوق <span class="muted" style="font-size:.9rem;font-weight:400">(من الأول)</span></h2>
     <div class="stats">
       <div class="stat"><b>${money(c.capital)}</b>رأس المال</div>
       <div class="stat"><b>${money(c.spent)}</b>اشتريت بضاعة بـ</div>
@@ -987,7 +988,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-01.3";
+const APP_VERSION="2026-12-01.4";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
