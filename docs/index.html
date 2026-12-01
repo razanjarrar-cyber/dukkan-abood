@@ -469,6 +469,8 @@ function render(){
   if(S.sheet && !(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#rform"))) renderSheet();
 }
 
+// Back in stock in the last 7 days.
+const restocked = p => inStock(p) && p.restockedAt && Date.now()-p.restockedAt < 7*864e5;
 function renderShop(){
   const u=S.user, q=S.q.trim();
   let list=S.products.filter(p=>p.active!==false || u.admin);
@@ -477,7 +479,8 @@ function renderShop(){
   if(S.offersOnly) list=list.filter(offerOn);
   if(S.newOnly) list=list.filter(p=>S.newIds.includes(p.id));
   if(q) list=list.filter(p=>(p.name+" "+(p.desc||"")).includes(q));
-  list.sort((a,b)=>(inStock(b)-inStock(a)) || (offerOn(b)-offerOn(a)) || ((b.createdAt||0)-(a.createdAt||0)));
+  const fresh=p=>Math.max(p.createdAt||0, restocked(p)?p.restockedAt:0);
+  list.sort((a,b)=>(inStock(b)-inStock(a)) || (offerOn(b)-offerOn(a)) || (fresh(b)-fresh(a)));
   const hasOffers=S.products.some(offerOn), best=bestIds();
   $("#view").innerHTML=`
     ${!u.admin&&S.newIds.length?`<div class="demo newbar"><span>🆕 نزل ${S.newIds.length===1?"صنف جديد":num(S.newIds.length)+" أصناف جديدة"} عالدكان</span><span class="actions"><button class="cartbtn" data-act="seeNew">${S.newOnly?"اعرض الكل":"شوفهم"}</button><button class="ghost" data-act="dismissNew" aria-label="خلص شفتهم">✕</button></span></div>`:""}
@@ -488,7 +491,7 @@ function renderShop(){
     ${list.length?`<div class="grid">${list.map(p=>`
       <article class="card${!u.admin&&!inStock(p)?" soldout":""}" data-open="${p.id}">
         <div class="em" aria-hidden="true">${pic(p)}</div>
-        ${!u.admin&&S.newIds.includes(p.id)&&!offerOn(p)?`<span class="offer-badge new-badge">جديد</span>`:""}
+        ${!u.admin&&S.newIds.includes(p.id)&&!offerOn(p)?`<span class="offer-badge new-badge">جديد</span>`:!offerOn(p)&&restocked(p)?`<span class="offer-badge new-badge">🔄 رجع متوفر</span>`:""}
         ${offerOn(p)?`<span class="offer-badge">${esc(p.offer.label||"عرض")}</span>`:""}
         ${best.includes(p.id)?`<span class="offer-badge best-badge">⭐ الأكثر طلبا</span>`:""}
         <h3>${esc(p.name)}</h3>
@@ -909,7 +912,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-11-30.3";
+const APP_VERSION="2026-12-01.1";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -989,8 +992,8 @@ document.addEventListener("click", async ev=>{
       let newCost = newStock>0 ? (oldStock*oldCost - oldU*(+old.unitCost||0) + newU*pu)/newStock : 0;
       if(!(newCost>0) || !isFinite(newCost)){ const u=list.reduce((a,y)=>a+(+y.units||0)*(+y.packs||1),0); newCost = u ? list.reduce((a,y)=>a+(+y.packPrice||0)*(+y.packs||1),0)/u : 0; }
       newCost=Math.round(newCost*1000)/1000;
-      t.disabled=true; S.saving=true; const {id:_,...rest}=p; try{ await store.saveProduct({id,...rest,stock:newStock},{...c,unitCost:newCost,purchases:list}); } finally{ S.saving=false; }
-      S.editPur=null; if(S.editing&&S.editing.id===id){ S.editing.stock=newStock; S.editing._cost=newCost; }
+      t.disabled=true; S.saving=true; const {id:_,...rest}=p; if(oldStock<=0&&newStock>0) rest.restockedAt=Date.now(); try{ await store.saveProduct({id,...rest,stock:newStock},{...c,unitCost:newCost,purchases:list}); } finally{ S.saving=false; }
+      S.editPur=null; pingPush(); if(S.editing&&S.editing.id===id){ S.editing.stock=newStock; S.editing._cost=newCost; }
       render(); return toast(`انحفظ التعديل. المخزون صار ${num(newStock)}`); }
     if(d.delpur){ if(S.saving) return; const [id,iS]=d.delpur.split(":"), i=+iS, p=S.products.find(x=>x.id===id), c=S.costs[id]||{};
       if(!p) return; if(S.editing) readProductForm();
@@ -1059,6 +1062,7 @@ document.addEventListener("submit", async ev=>{
       if(+b.units>0 && b.packPrice!==""){ const pu=(+b.packPrice)/(+b.units); cost = stock+units>0 ? (stock*cost+units*pu)/(stock+units) : pu; stock+=units;
         purchases.push({date:todayStr(),units:+b.units,packPrice:+b.packPrice,packs:+b.packs||1,unitCost:r2(pu)}); }
       const {_cost,_buy,confirmDel,...p}=e; p.price=+p.price; p.stock=stock; if(!p.id&&!p.createdAt) p.createdAt=Date.now();
+      { const prevP=p.id&&S.products.find(x=>x.id===p.id); if(prevP&&(prevP.stock||0)<=0&&stock>0) p.restockedAt=Date.now(); }
       S.saving=true; btn.disabled=true; try{ await store.saveProduct(p,{unitCost:Math.round(cost*1000)/1000,purchases}); } finally{ S.saving=false; }
       S.editing=null; render(); pingPush(); return toast(units?`انحفظ ✅ وانضاف ${num(units)} حبة للمخزون`:"انحفظ ✅");
     }

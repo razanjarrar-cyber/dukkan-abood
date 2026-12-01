@@ -39,8 +39,12 @@ async function send(tokens, data) {
   const st = stateDoc.data(), known = new Set(st.products || []), knownOffers = new Set(st.offers || []);
   const fresh = list.filter(p => !known.has(p.id));
   const offers = list.filter(p => offerOn(p) && !knownOffers.has(offerKey(p)) && !fresh.includes(p));
+  // Back in stock: restockedAt (set by the admin app when stock goes from 0 to more) newer than what we announced.
+  const seenRestock = st.restock || null, nowRestock = {};
+  list.forEach(p => { if (p.restockedAt) nowRestock[p.id] = p.restockedAt; });
+  const back = seenRestock ? list.filter(p => (p.stock || 0) > 0 && p.restockedAt && p.restockedAt > (seenRestock[p.id] || 0) && !fresh.includes(p) && !offers.includes(p)) : [];
   const tokens = toks.docs.map(d => ({ id: d.id, token: d.data().token })).filter(t => t.token);
-  console.log(`products=${list.length} new=${fresh.length} newOffers=${offers.length} tokens=${tokens.length}`);
+  console.log(`products=${list.length} new=${fresh.length} newOffers=${offers.length} back=${back.length} tokens=${tokens.length}`);
   const msgs = [];
   if (fresh.length) msgs.push({ tag: "new-products",
     title: fresh.length === 1 ? `🆕 جديد بدكان عبود: ${fresh[0].name}` : `🆕 نزل ${fresh.length} أصناف جديدة بدكان عبود`,
@@ -48,7 +52,10 @@ async function send(tokens, data) {
   if (offers.length) msgs.push({ tag: "offers",
     title: offers.length === 1 ? `🔥 عرض بدكان عبود: ${offers[0].name}` : `🔥 ${offers.length} عروض جديدة بدكان عبود`,
     body: offers.map(p => `${p.name}: ${money(p.offer.price)} بدل ${money(p.price)}`).join("، ").slice(0, 160) });
+  if (back.length) msgs.push({ tag: "back-in-stock",
+    title: back.length === 1 ? `🔄 رجع لدكان عبود: ${back[0].name}` : `🔄 رجعوا لدكان عبود: ${back.length} أصناف`,
+    body: back.length === 1 ? "رجع متوفر، الحق حالك قبل ما يخلص" : back.map(p => p.name).join("، ").slice(0, 160) });
   for (const m of msgs) { console.log("MSG", m.title, "|", m.body); if (!dry && tokens.length) await send(tokens, { ...m, url: "./" }); }
-  if (!dry && (fresh.length || offers.length || (st.products || []).length !== nowProducts.length))
-    await stateDoc.ref.set({ products: [...new Set([...known, ...nowProducts])], offers: [...new Set([...knownOffers, ...nowOffers])].slice(-500) });
+  if (!dry && (fresh.length || offers.length || back.length || !seenRestock || (st.products || []).length !== nowProducts.length))
+    await stateDoc.ref.set({ products: [...new Set([...known, ...nowProducts])], offers: [...new Set([...knownOffers, ...nowOffers])].slice(-500), restock: { ...(seenRestock || {}), ...nowRestock } });
 })().catch(e => { console.error("FAILED", e.code || "", e.message); process.exit(1); });
