@@ -661,6 +661,7 @@ function renderReports(){
   const done=S.orders.filter(o=>o.status==="done" && (o.doneAt||o.createdAt)>=start);
   const sales=done.reduce((a,o)=>a+o.total,0), cost=done.reduce((a,o)=>a+(o.costTotal||0),0);
   const exps=expensesList().map((x,i)=>({...x,i})).filter(x=>dayStart(x.date)>=new Date(new Date(start).toDateString()).getTime()).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  const elist=expensesList().map((x,i)=>({...x,i})).filter(x=>(!S.expFrom||(x.date||"")>=S.expFrom)&&(!S.expTo||(x.date||"")<=S.expTo)).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
   const expT=exps.reduce((a,x)=>a+(+x.amount||0),0), gross=sales-cost, profit=gross-expT;
   const by={}; done.forEach(o=>o.items.forEach(i=>{ const x=by[i.id]||(by[i.id]={name:i.name,qty:0,sales:0,cost:0}); x.qty+=i.qty; x.sales+=i.price*i.qty; x.cost+=(i.unitCost||0)*i.qty; }));
   const rows=Object.values(by).sort((a,b)=>(b.sales-b.cost)-(a.sales-a.cost));
@@ -688,7 +689,10 @@ function renderReports(){
         <label for="ext">التاريخ<input id="ext" type="date" value="${todayStr()}"></label></div>
       <button class="primary" type="submit">أضف المصروف</button>
     </form>
-    ${exps.length?`<div class="listedit" style="margin-top:8px">${exps.map(x=>`<div class="li"><span>${esc(x.desc)} <span class="muted" style="font-size:.85rem">· ${esc(x.date||"")}</span></span><b class="price">${money(x.amount)}</b>${S.confirmExp===x.i?`<button data-delexp="${x.i}">أكيد</button><button style="color:var(--fg)" data-act="nodelexp">لا</button>`:`<button data-askdelexp="${x.i}">حذف</button>`}</div>`).join("")}</div>`:'<div class="muted" style="margin-top:8px">ما في مصاريف بهالفترة.</div>'}
+    <h3 style="margin:14px 0 6px">سجل المصاريف</h3>
+    <div class="two"><label for="efrom">من تاريخ<input id="efrom" type="date" value="${esc(S.expFrom||"")}"></label><label for="eto">لغاية تاريخ<input id="eto" type="date" value="${esc(S.expTo||"")}"></label></div>
+    <div class="row" style="margin-top:6px"><span class="muted" style="font-size:.9rem">${S.expFrom||S.expTo?`${S.expFrom?"من "+esc(S.expFrom):"من الأول"} ${S.expTo?"لغاية "+esc(S.expTo):"لليوم"}`:"كل المصاريف من الأول"} · ${num(elist.length)} مصروف بمجموع <b>${money(elist.reduce((a,x)=>a+(+x.amount||0),0))}</b></span>${S.expFrom||S.expTo?`<button class="ghost" style="padding:2px 10px" data-act="expclear">كل الفترات</button>`:""}</div>
+    ${elist.length?`<div class="listedit" style="margin-top:8px">${elist.map(x=>`<div class="li"><span>${esc(x.desc)} <span class="muted" style="font-size:.85rem">· ${esc(x.date||"")}</span></span><b class="price">${money(x.amount)}</b>${S.confirmExp===x.i?`<button data-delexp="${x.i}">أكيد</button><button style="color:var(--fg)" data-act="nodelexp">لا</button>`:`<button data-askdelexp="${x.i}">حذف</button>`}</div>`).join("")}</div>`:'<div class="muted" style="margin-top:8px">ما في مصاريف بهالتواريخ.</div>'}
     <h2>الأكثر والأقل مبيعا</h2>
     ${(()=>{ const rank=S.products.map(p=>({p,qty:(by[p.id]||{}).qty||0,sales:(by[p.id]||{}).sales||0})).sort((a,b)=>b.qty-a.qty||b.sales-a.sales);
       if(!rank.length) return '<div class="empty">ما في أصناف.</div>';
@@ -912,7 +916,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-01.1";
+const APP_VERSION="2026-12-01.2";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -945,6 +949,7 @@ function shrink(file){ return new Promise((res,rej)=>{ const fr=new FileReader()
 
 /* ---------------- events ---------------- */
 document.addEventListener("input", ev=>{
+  if(ev.target.id==="efrom"||ev.target.id==="eto"){ S[ev.target.id==="efrom"?"expFrom":"expTo"]=ev.target.value; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(ev.target.dataset && ev.target.dataset.epf && S.epDraft){ S.epDraft[ev.target.dataset.epf]=ev.target.value; return; }
   if(ev.target.id==="posq"&&S.sheet){ S.sheet.q=ev.target.value; $("#poslist").innerHTML=posListHTML(S.sheet); return; }
   if(ev.target.id==="posn"&&S.sheet){ S.sheet.name=ev.target.value; return; }
@@ -1016,6 +1021,7 @@ document.addEventListener("click", async ev=>{
     if(d.delexp!==undefined){ const fi=finance(), list=(fi.expenses||[]).slice(); list.splice(+d.delexp,1); S.confirmExp=null; t.disabled=true; await store.saveFinance({...fi,expenses:list}); render(); return toast("انحذف المصروف"); }
     if(d.deltag!==undefined){ const s={...S.settings,tags:S.settings.tags.filter((_,i)=>i!==+d.deltag)}; return store.saveSettings(s); }
     switch(d.act){
+      case "expclear": { S.expFrom=""; S.expTo=""; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
       case "nodelexp": S.confirmExp=null; return render();
       case "openrv": S.sheet.rvOpen=true; renderSheet(); { const f=$("#rform"); if(f){ f.scrollIntoView({block:"center"}); } } return;
       case "nodelrev": readReviewDraft(); S.confirmRev=null; return renderSheet();
