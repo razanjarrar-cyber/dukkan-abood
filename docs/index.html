@@ -305,6 +305,7 @@ function localStore(){
     async enablePush(){ return false; },
     watchReviews(f){ subs.r.push(f); f((db.reviews||[]).slice()); },
     async saveReview(r){ const id=r.pid+"_"+r.uid; db.reviews=(db.reviews||[]).filter(x=>x.id!==id); db.reviews.push({...r,id,createdAt:Date.now()}); save(); emit(); },
+    async deleteOrder(id){ db.orders=db.orders.filter(o=>o.id!==id); save(); emit(); },
     async deleteReview(id){ db.reviews=(db.reviews||[]).filter(x=>x.id!==id); save(); emit(); },
     async placeOrder(o){ const id=uid(); db.orders.push({...o,id,createdAt:Date.now(),status:"new"}); save(); emit(); return id; },
     async setStatus(o,status){ const x=db.orders.find(y=>y.id===o.id); if(!x) return;
@@ -355,6 +356,7 @@ function firebaseStore(){
     // Reviews are public. If the reviews rule isn't published yet the shop just shows none.
     watchReviews(f){ fs.collection("reviews").onSnapshot(s=>f(s.docs.map(d=>{ const x=d.data(); return {id:d.id,...x,createdAt:ms(x.createdAt)}; })), e=>{ console.warn("reviews",e); f([]); }); },
     async saveReview(r){ await fs.collection("reviews").doc(r.pid+"_"+r.uid).set({...r,createdAt:TS()}); },
+    async deleteOrder(id){ await fs.collection("orders").doc(id).delete(); },
     async deleteReview(id){ await fs.collection("reviews").doc(id).delete(); },
     async placeOrder(o){ const r=await fs.collection("orders").add({...o,status:"new",createdAt:TS()}); return r.id; },
     async setStatus(o,status){
@@ -509,6 +511,7 @@ function renderShop(){
 function orderActions(o){ const u=S.user; return u.admin?`<div class="actions">
             ${o.status==="new"?`<button class="ghost" data-status="${o.id}:out">طلع للتوصيل 🛵</button>`:""}
             ${o.status==="new"||o.status==="out"?`<button class="ghost" data-status="${o.id}:done">وصل ✅</button><button class="danger" data-status="${o.id}:cancel">إلغاء</button>`:""}
+            ${o.status==="cancel"?(S.confirmDelOrder===o.id?`<button class="danger" data-delorder="${o.id}">أكيد احذفه</button><button class="ghost" data-act="nodelorder">لا</button>`:`<button class="ghost" style="color:var(--bad)" data-askdelorder="${o.id}">🗑 احذف الطلب</button>`):""}
             ${o.phone?`<a class="ghost" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://wa.me/${esc(String(o.phone).replace(/\D/g,"").replace(/^0/,"970"))}">واتساب</a>`:""}</div>`:""; }
 function renderOrders(){
   const rank={new:0,out:1,done:2,cancel:3};
@@ -517,6 +520,7 @@ function renderOrders(){
   const openOrders=list.filter(o=>o.status==="new"||o.status==="out");
   $("#view").innerHTML=`<h2>${u.admin?"الطلبات":"طلباتي"}</h2>
     ${u.admin?notifyBanner():""}${u.admin?`<button class="primary" style="margin-bottom:10px" data-act="pos">🏪 سجّل بيع مباشر</button>`:""}${u.admin?`<p class="muted">${openOrders.length?`في ${num(openOrders.length)} طلب بحاجة لتوصيل.`:"كل الطلبات وصلت."}</p>`:""}
+    ${u.admin&&list.some(o=>o.status==="cancel")?`<div class="row" style="margin-bottom:8px"><span class="muted">${num(list.filter(o=>o.status==="cancel").length)} طلب ملغي</span>${S.confirmDelCancelled?`<span class="actions"><button class="danger" data-act="delcancelled">أكيد احذفهم كلهم</button><button class="ghost" data-act="nodelorder">لا</button></span>`:`<button class="ghost" style="color:var(--bad)" data-act="askdelcancelled">🗑 احذف كل الملغية</button>`}</div>`:""}
     ${list.length?`<div class="list">${list.map(o=>`
       <div class="order o-${o.status}" data-order="${o.id}" style="cursor:pointer">
         <div class="row"><b>${u.admin?esc(o.name):"طلب"} · ${fmt(o.createdAt)}</b><span class="pill p-${o.status}">${STATUS[o.status]}</span></div>
@@ -988,7 +992,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-01.4";
+const APP_VERSION="2026-12-02.1";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1050,6 +1054,8 @@ document.addEventListener("click", async ev=>{
     if(d.rstar){ readReviewDraft(); S.sheet.rv.stars=+d.rstar; return renderSheet(); }
     if(d.askdelrev){ readReviewDraft(); S.confirmRev=d.askdelrev; return renderSheet(); }
     if(d.delrev){ readReviewDraft(); S.confirmRev=null; t.disabled=true; await store.deleteReview(d.delrev); if(S.sheet&&S.sheet.rv&&d.delrev.endsWith("_"+S.user.uid)) S.sheet.rv=null; renderSheet(); return toast("انحذف التقييم"); }
+    if(d.askdelorder){ S.confirmDelOrder=d.askdelorder; return render(); }
+    if(d.delorder){ const o=S.orders.find(x=>x.id===d.delorder); if(!o||o.status!=="cancel") return; t.disabled=true; await store.deleteOrder(o.id); S.confirmDelOrder=null; if(S.sheet&&S.sheet.kind==="order"&&S.sheet.id===o.id) closeSheet(); render(); return toast("انحذف الطلب"); }
     if(d.order) return openSheet({kind:"order",id:d.order});
     if(d.tab){ S.tab=d.tab; S.editing=null; window.scrollTo(0,0); return render(); }
     if(d.cat!==undefined){ S.cat=d.cat; S.q=""; S.newOnly=false; return render(); }
@@ -1108,6 +1114,9 @@ document.addEventListener("click", async ev=>{
       case "expclear": { S.expFrom=""; S.expTo=""; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
       case "nodelexp": S.confirmExp=null; return render();
       case "openrv": S.sheet.rvOpen=true; renderSheet(); { const f=$("#rform"); if(f){ f.scrollIntoView({block:"center"}); } } return;
+      case "nodelorder": S.confirmDelOrder=null; S.confirmDelCancelled=false; return render();
+      case "askdelcancelled": S.confirmDelCancelled=true; return render();
+      case "delcancelled": { t.disabled=true; const l=S.orders.filter(o=>o.status==="cancel"); for(const o of l) await store.deleteOrder(o.id); S.confirmDelCancelled=false; render(); return toast(`انحذف ${num(l.length)} طلب ملغي`); }
       case "nodelrev": readReviewDraft(); S.confirmRev=null; return renderSheet();
       case "noeditpur": if(S.editing) readProductForm(); S.editPur=null; return S.sheet?renderSheet():renderStock();
       case "nodelpur": if(S.editing) readProductForm(); S.confirmPur=null; return S.sheet?renderSheet():renderStock();
