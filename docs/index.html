@@ -306,6 +306,12 @@ function localStore(){
     watchReviews(f){ subs.r.push(f); f((db.reviews||[]).slice()); },
     async saveReview(r){ const id=r.pid+"_"+r.uid; db.reviews=(db.reviews||[]).filter(x=>x.id!==id); db.reviews.push({...r,id,createdAt:Date.now()}); save(); emit(); },
     async deleteOrder(id){ db.orders=db.orders.filter(o=>o.id!==id); save(); emit(); },
+    async editOrder(id,qtys,extra){ const x=db.orders.find(o=>o.id===id); if(!x) return; const its=x.items, taken=takenOut(x);
+      const ni=its.map((it,i)=>({...it,qty:Math.max(0,Math.round(qtys[i]??it.qty))}));
+      if(taken) ni.forEach((it,i)=>{ const d=it.qty-its[i].qty, p=db.products.find(q=>q.id===it.id); if(p&&d){ if(d>0&&(p.stock||0)<d) throw {code:"no-stock"}; p.stock=Math.max(0,(p.stock||0)-d); } });
+      const kept=ni.filter(i=>i.qty>0), oldT=x.total||0; x.items=kept; x.total=r2(kept.reduce((a,i)=>a+i.price*i.qty,0));
+      if(x.status==="done") x.costTotal=r2(kept.reduce((a,i)=>a+(i.unitCost||0)*i.qty,0));
+      Object.assign(x,extra||{}); x.editLog=[...(x.editLog||[]),{at:Date.now(),from:its.map(i=>i.name+" ×"+i.qty).join("، "),to:kept.map(i=>i.name+" ×"+i.qty).join("، "),refund:r2(oldT-x.total)}]; save(); emit(); },
     async deleteReview(id){ db.reviews=(db.reviews||[]).filter(x=>x.id!==id); save(); emit(); },
     async placeOrder(o){ const id=uid(); db.orders.push({...o,id,createdAt:Date.now(),status:"new"}); save(); emit(); return id; },
     async setStatus(o,status){ const x=db.orders.find(y=>y.id===o.id); if(!x) return;
@@ -357,6 +363,18 @@ function firebaseStore(){
     watchReviews(f){ fs.collection("reviews").onSnapshot(s=>f(s.docs.map(d=>{ const x=d.data(); return {id:d.id,...x,createdAt:ms(x.createdAt)}; })), e=>{ console.warn("reviews",e); f([]); }); },
     async saveReview(r){ await fs.collection("reviews").doc(r.pid+"_"+r.uid).set({...r,createdAt:TS()}); },
     async deleteOrder(id){ await fs.collection("orders").doc(id).delete(); },
+    // Edit quantities of an order (partial return). If the order already took stock, the difference goes back to (or comes from) the shelf.
+    async editOrder(id,qtys,extra){ const ref=fs.collection("orders").doc(id);
+      await fs.runTransaction(async tx=>{
+        const cur=await tx.get(ref); if(!cur.exists) return; const x=cur.data(), its=x.items||[], taken=takenOut(x);
+        const prods=await Promise.all(its.map(it=>tx.get(fs.collection("products").doc(it.id))));
+        const ni=its.map((it,i)=>({...it,qty:Math.max(0,Math.round(qtys[i]??it.qty))}));
+        if(taken) prods.forEach((p,i)=>{ const d=ni[i].qty-its[i].qty; if(!p.exists||!d) return; const s=p.data().stock||0; if(d>0&&s<d) throw {code:"no-stock"}; tx.update(p.ref,{stock:Math.max(0,s-d)}); });
+        const kept=ni.filter(i=>i.qty>0), total=r2(kept.reduce((a,i)=>a+i.price*i.qty,0));
+        const upd={...(extra||{}),items:kept,total,editLog:firebase.firestore.FieldValue.arrayUnion({at:Date.now(),from:its.map(i=>i.name+" ×"+i.qty).join("، "),to:kept.map(i=>i.name+" ×"+i.qty).join("، "),refund:r2((x.total||0)-total)})};
+        if(x.status==="done") upd.costTotal=r2(kept.reduce((a,i)=>a+(i.unitCost||0)*i.qty,0));
+        tx.update(ref,upd);
+      }); },
     async deleteReview(id){ await fs.collection("reviews").doc(id).delete(); },
     async placeOrder(o){ const r=await fs.collection("orders").add({...o,status:"new",createdAt:TS()}); return r.id; },
     async setStatus(o,status){
@@ -508,6 +526,17 @@ function renderShop(){
     :`<div class="empty"><div class="big">📦</div>${S.products.length?`ما لقينا اشي ${[S.q.trim()&&`باسم "${esc(S.q.trim())}"`,S.cat&&`بنوع ${esc(S.cat)}`,S.tag&&`بتصنيف ${esc(S.tag)}`,S.offersOnly&&"بالعروض",S.newOnly&&"بالجديد"].filter(Boolean).join(" و")}.<br><br><button class="cartbtn" style="display:inline-flex" data-act="clearFilters">اعرض كل الأصناف</button>`:"الرفوف فاضية لسا."}</div>`}`;
 }
 
+function orderEditHTML(o,ed){
+  const its=o.items, nq=ed.qty, back=its.reduce((a,i,k)=>a+Math.max(0,i.qty-nq[k]),0), more=its.reduce((a,i,k)=>a+Math.max(0,nq[k]-i.qty),0);
+  const total=r2(its.reduce((a,i,k)=>a+i.price*nq[k],0)), diff=r2((o.total||0)-total), taken=takenOut(o);
+  return `<div class="panel" style="margin:8px 0"><b>تعديل البيع</b><div class="muted" style="font-size:.85rem">نقّص الكمية للحبات اللي رجعت، أو زيدها لو انباع أكثر.</div>
+    ${its.map((i,k)=>{ const p=S.products.find(x=>x.id===i.id)||{name:i.name}; return `<div class="line"><span class="thumb">${pic(p)}</span>
+      <div class="nm"><b>${esc(i.name)}</b><div class="muted">${money(i.price)} للحبة · كان ${num(i.qty)}</div></div>
+      <div class="qty"><button data-edq="${k}:-1" aria-label="أنقص">−</button><b style="min-width:24px;text-align:center">${num(nq[k])}</b><button data-edq="${k}:1" aria-label="زيد">+</button></div></div>`; }).join("")}
+    <div class="total"><span>المجموع الجديد</span><span>${money(total)}</span></div>
+    <div class="muted" style="font-size:.9rem">${back||more?`${back?`بيرجع ${num(back)} حبة`:""}${back&&more?" و":""}${more?`بينخصم ${num(more)} حبة زيادة`:""} ${taken?(back&&!more?"للمخزون":"من المخزون"):"(الطلب لسا ما طلع، فالمخزون ما بيتغير هلأ)"}. ${diff>0?`رجّع للزبون <b>${money(diff)}</b>.`:diff<0?`الزبون بيدفع زيادة <b>${money(-diff)}</b>.`:""}`:"ما غيّرت اشي لسا."}</div>
+    <div class="actions" style="margin-top:8px"><button class="primary" data-act="saveorderedit" ${back||more?"":"disabled"}>احفظ التعديل</button><button class="ghost" data-act="canceledit">إلغاء</button></div></div>`;
+}
 function orderActions(o){ const u=S.user; return u.admin?`<div class="actions">
             ${o.status==="new"?`<button class="ghost" data-status="${o.id}:out">طلع للتوصيل 🛵</button>`:""}
             ${o.status==="new"||o.status==="out"?`<button class="ghost" data-status="${o.id}:done">وصل ✅</button><button class="danger" data-status="${o.id}:cancel">إلغاء</button>`:""}
@@ -527,7 +556,7 @@ function renderOrders(){
     ${u.admin&&list.some(o=>o.status==="cancel")?`<div class="row" style="margin-bottom:8px"><span class="muted">${num(list.filter(o=>o.status==="cancel").length)} طلب ملغي</span>${S.confirmDelCancelled?`<span class="actions"><button class="danger" data-act="delcancelled">أكيد احذفهم كلهم</button><button class="ghost" data-act="nodelorder">لا</button></span>`:`<button class="ghost" style="color:var(--bad)" data-act="askdelcancelled">🗑 احذف كل الملغية</button>`}</div>`:""}
     ${list.length?`<div class="list">${list.map(o=>`
       <div class="order o-${o.status}" data-order="${o.id}" style="cursor:pointer">
-        <div class="row"><b>${u.admin?esc(o.name):"طلب"} · ${fmt(o.createdAt)}</b><span class="pill p-${o.status}">${STATUS[o.status]}</span></div>
+        <div class="row"><b>${u.admin?esc(o.name):"طلب"} · ${fmt(o.createdAt)}</b><span class="pill p-${o.status}">${o.returned?"↩️ مرتجع":STATUS[o.status]}${(o.editLog||[]).length&&!o.returned?" · ✏️":""}</span></div>
         ${u.admin?(o.inPerson?`<div class="muted">🏪 بيع مباشر بالدكان</div>`:`<div class="muted">📞 <span dir="ltr">${esc(o.phone)}</span> · 📍 ${esc(o.address)}</div>`):""}
         <div>${o.items.map(i=>`${esc(i.name)} ×${num(i.qty)}`).join("، ")} <span class="muted" style="font-size:.85rem">· اكبس للتفاصيل</span></div>
         ${o.note?`<div class="muted">ملاحظة: ${esc(o.note)}</div>`:""}
@@ -908,11 +937,14 @@ function renderSheet(){
       <div class="row"><span class="muted">${fmt(o.createdAt)}</span><span class="pill p-${o.status}">${STATUS[o.status]}</span></div>
       ${u.admin?(o.inPerson?`<p class="muted">🏪 بيع مباشر بالدكان</p>`:`<p>📞 <span dir="ltr">${esc(o.phone)}</span><br>📍 ${esc(o.address)}</p>`):""}
       ${o.note?`<p class="muted">ملاحظة: ${esc(o.note)}</p>`:""}
-      ${o.items.map(i=>{ const p=S.products.find(x=>x.id===i.id)||{name:i.name,emoji:i.emoji}; return `<div class="line"><span class="thumb big">${pic(p)}</span>
+      ${sh.ed?orderEditHTML(o,sh.ed):""}${sh.ed?"":o.items.map(i=>{ const p=S.products.find(x=>x.id===i.id)||{name:i.name,emoji:i.emoji}; return `<div class="line"><span class="thumb big">${pic(p)}</span>
         <div class="nm"><b>${esc(i.name)}</b><div class="muted">${money(i.price)} للحبة</div></div>
         <div style="text-align:center"><div class="qtybig">×${num(i.qty)}</div><div class="price" style="font-size:.95rem">${money(i.price*i.qty)}</div></div></div>`; }).join("")}
-      <div class="total"><span>المجموع (${num(o.items.reduce((a,i)=>a+i.qty,0))} حبة)</span><span>${money(o.total)}</span></div>
-      ${orderActions(o)}
+      ${sh.ed?"":`<div class="total"><span>المجموع (${num(o.items.reduce((a,i)=>a+i.qty,0))} حبة)</span><span>${money(o.total)}</span></div>
+      ${(o.editLog||[]).length?`<div class="muted" style="font-size:.85rem">${o.returned?"↩️ مرتجع كامل · ":""}${o.editLog.map(l=>`✏️ ${new Date(l.at).toLocaleDateString("ar",{day:"numeric",month:"short"})}: ${esc(l.from)} ← ${esc(l.to||"لا اشي")}${l.refund>0?` · رجع للزبون ${money(l.refund)}`:l.refund<0?` · دفع زيادة ${money(-l.refund)}`:""}`).join("<br>")}</div>`:""}
+      ${u.admin&&o.status!=="cancel"?`<div class="actions" style="margin:10px 0"><button class="ghost" data-act="editorder">✏️ تعديل البيع / استرجاع حبات</button><button class="danger" data-act="askreturnall">↩️ استرجاع كامل</button></div>
+        ${sh.confirmReturn?`<div class="panel" style="margin-bottom:8px"><b>متأكد؟</b><div class="muted" style="font-size:.9rem">الطلب كله بيرجع، ${takenOut(o)?"الحبات بترجع للمخزون، ":""}وبينشال من المبيعات. رجّع للزبون ${money(o.total)}.</div><div class="actions"><button class="danger" data-act="returnall">أكيد، رجّع الطلب كله</button><button class="ghost" data-act="noreturn">لا</button></div></div>`:""}`:""}`}
+      ${sh.ed?"":orderActions(o)}
       ${u.admin?`<div style="margin-top:14px"><b style="font-size:.95rem">غيّر الحالة (لو صار غلط)</b><div class="actions" style="margin-top:6px">${Object.entries(STATUS).map(([k,t])=>`<button class="ghost" ${o.status===k?'disabled style="background:var(--fg);color:var(--bg);border-color:var(--fg)"':""} data-status="${o.id}:${k}">${t}</button>`).join("")}</div>
         ${o.status==="done"?'<div class="muted" style="font-size:.85rem;margin-top:4px">لو رجعتيه من "وصل"، الكمية بترجع للمخزون وبينشال من تقارير الربح.</div>':""}</div>`:""}`;
   } else if(sh.kind==="admin"){
@@ -997,7 +1029,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-02.2";
+const APP_VERSION="2026-12-02.3";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1063,6 +1095,10 @@ document.addEventListener("click", async ev=>{
     if(d.delrev){ readReviewDraft(); S.confirmRev=null; t.disabled=true; await store.deleteReview(d.delrev); if(S.sheet&&S.sheet.rv&&d.delrev.endsWith("_"+S.user.uid)) S.sheet.rv=null; renderSheet(); return toast("انحذف التقييم"); }
     if(d.ofstatus!==undefined){ S.ofStatus=d.ofstatus; return render(); }
     if(d.oftype!==undefined){ S.ofType=d.oftype; return render(); }
+    if(d.edq){ const [k,dl]=d.edq.split(":").map(Number), sh=S.sheet, o=S.orders.find(x=>x.id===sh.id); if(!o||!sh.ed) return;
+      const it=o.items[k], p=S.products.find(x=>x.id===it.id), nv=sh.ed.qty[k]+dl;
+      if(nv<0) return; if(dl>0 && nv>it.qty && takenOut(o) && (p?(p.stock||0):0) < nv-it.qty) return toast("ما في مخزون زيادة من هالصنف");
+      sh.ed.qty[k]=nv; return renderSheet(); }
     if(d.askdelorder){ S.confirmDelOrder=d.askdelorder; return render(); }
     if(d.delorder){ const o=S.orders.find(x=>x.id===d.delorder); if(!o||o.status!=="cancel") return; t.disabled=true; await store.deleteOrder(o.id); S.confirmDelOrder=null; if(S.sheet&&S.sheet.kind==="order"&&S.sheet.id===o.id) closeSheet(); render(); return toast("انحذف الطلب"); }
     if(d.order) return openSheet({kind:"order",id:d.order});
@@ -1124,6 +1160,18 @@ document.addEventListener("click", async ev=>{
       case "nodelexp": S.confirmExp=null; return render();
       case "openrv": S.sheet.rvOpen=true; renderSheet(); { const f=$("#rform"); if(f){ f.scrollIntoView({block:"center"}); } } return;
       case "ofclear": S.ofStatus=""; S.ofType=""; S.oq=""; return render();
+      case "editorder": { const o=S.orders.find(x=>x.id===S.sheet.id); S.sheet.ed={qty:o.items.map(i=>i.qty)}; S.sheet.confirmReturn=false; return renderSheet(); }
+      case "canceledit": S.sheet.ed=null; return renderSheet();
+      case "saveorderedit": { const sh=S.sheet, o=S.orders.find(x=>x.id===sh.id); if(!o||!sh.ed) return;
+        if(!sh.ed.qty.some(q=>q>0)) return toast("إذا رجع كله، استعمل \"استرجاع كامل\"");
+        const diff=r2((o.total||0)-o.items.reduce((a,i,k)=>a+i.price*sh.ed.qty[k],0));
+        t.disabled=true; await store.editOrder(o.id,sh.ed.qty); sh.ed=null; renderSheet(); render();
+        return toast("انحفظ التعديل ✅"+(diff>0?" · رجّع للزبون "+money(diff):diff<0?" · الزبون بيدفع "+money(-diff):"")); }
+      case "askreturnall": S.sheet.confirmReturn=true; return renderSheet();
+      case "noreturn": S.sheet.confirmReturn=false; return renderSheet();
+      case "returnall": { const o=S.orders.find(x=>x.id===S.sheet.id); if(!o) return; t.disabled=true;
+        await store.setStatus({...o},"cancel"); await store.editOrder(o.id,o.items.map(i=>i.qty),{returned:true});
+        S.sheet.confirmReturn=false; renderSheet(); render(); return toast("↩️ انرجع الطلب كله · رجّع للزبون "+money(o.total)); }
       case "nodelorder": S.confirmDelOrder=null; S.confirmDelCancelled=false; return render();
       case "askdelcancelled": S.confirmDelCancelled=true; return render();
       case "delcancelled": { t.disabled=true; const l=S.orders.filter(o=>o.status==="cancel"); for(const o of l) await store.deleteOrder(o.id); S.confirmDelCancelled=false; render(); return toast(`انحذف ${num(l.length)} طلب ملغي`); }
@@ -1202,6 +1250,7 @@ function arabicError(err){
   const c=(err&&err.code)||"";
   if(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(c)) return "اسم المستخدم أو كلمة السر مش صح";
   if(/not-admin/.test(c)) return "هالحساب مش حساب صاحب الدكان";
+  if(/no-stock/.test(c)) return "ما في مخزون كافي لهالزيادة";
   if(/permission-denied/.test(c)) return "قواعد الحماية بـ Firebase مش سامحة بهاد";
   if(/admin-restricted|operation-not-allowed/.test(c)) return "طريقة الدخول هاي مش مفعلة بإعدادات Firebase";
   if(/too-many-requests/.test(c)) return "محاولات كثير، استنى شوي وجرب";
