@@ -515,11 +515,15 @@ function orderActions(o){ const u=S.user; return u.admin?`<div class="actions">
             ${o.phone?`<a class="ghost" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://wa.me/${esc(String(o.phone).replace(/\D/g,"").replace(/^0/,"970"))}">واتساب</a>`:""}</div>`:""; }
 function renderOrders(){
   const rank={new:0,out:1,done:2,cancel:3};
-  const u=S.user, list=S.orders.slice().sort((a,b)=>(rank[a.status]??9)-(rank[b.status]??9) || b.createdAt-a.createdAt);
+  const u=S.user, all=S.orders, list=S.orders.filter(o=>!u.admin||((!S.ofStatus||o.status===S.ofStatus)&&(!S.ofType||(S.ofType==="shop")===!!o.inPerson)&&(!S.oq||((o.name||"")+" "+(o.note||"")+" "+(o.phone||"")+" "+(o.items||[]).map(i=>i.name).join(" ")).includes(S.oq.trim())))).sort((a,b)=>(rank[a.status]??9)-(rank[b.status]??9) || b.createdAt-a.createdAt);
   const fmt=t=>new Date(t).toLocaleString("ar",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
   const openOrders=list.filter(o=>o.status==="new"||o.status==="out");
   $("#view").innerHTML=`<h2>${u.admin?"الطلبات":"طلباتي"}</h2>
     ${u.admin?notifyBanner():""}${u.admin?`<button class="primary" style="margin-bottom:10px" data-act="pos">🏪 سجّل بيع مباشر</button>`:""}${u.admin?`<p class="muted">${openOrders.length?`في ${num(openOrders.length)} طلب بحاجة لتوصيل.`:"كل الطلبات وصلت."}</p>`:""}
+    ${u.admin?`<input id="oq" class="search" type="search" placeholder="🔍 دوّر باسم الزبون أو الصنف..." value="${esc(S.oq||"")}">
+      <div class="tagchips">${[["","الكل"],["new","جديد"],["out","بالتوصيل"],["done","وصل"],["cancel","ملغي"]].map(([k,t])=>`<button class="${(S.ofStatus||"")===k?"on":""}" data-ofstatus="${k}">${t} (${num(k?all.filter(o=>o.status===k).length:all.length)})</button>`).join("")}</div>
+      <div class="tagchips">${[["","كل الأنواع"],["delivery","🛵 توصيل"],["shop","🏪 بيع مباشر"]].map(([k,t])=>`<button class="${(S.ofType||"")===k?"on":""}" data-oftype="${k}">${t}</button>`).join("")}</div>
+      ${(S.ofStatus||S.ofType||S.oq)?`<div class="row" style="margin-bottom:8px"><span class="muted">${num(list.length)} طلب بمجموع ${money(list.filter(o=>o.status!=="cancel").reduce((a,o)=>a+(o.total||0),0))}</span><button class="ghost" style="padding:2px 10px" data-act="ofclear">امسح الفلتر</button></div>`:""}`:""}
     ${u.admin&&list.some(o=>o.status==="cancel")?`<div class="row" style="margin-bottom:8px"><span class="muted">${num(list.filter(o=>o.status==="cancel").length)} طلب ملغي</span>${S.confirmDelCancelled?`<span class="actions"><button class="danger" data-act="delcancelled">أكيد احذفهم كلهم</button><button class="ghost" data-act="nodelorder">لا</button></span>`:`<button class="ghost" style="color:var(--bad)" data-act="askdelcancelled">🗑 احذف كل الملغية</button>`}</div>`:""}
     ${list.length?`<div class="list">${list.map(o=>`
       <div class="order o-${o.status}" data-order="${o.id}" style="cursor:pointer">
@@ -894,6 +898,7 @@ function renderSheet(){
     h=`<div class="row"><h2>بيع مباشر 🏪</h2><button class="ghost" data-act="close">سكّر</button></div>
       <p class="muted" style="margin-top:0">لزبون اشترى منك بالدكان. بينخصم من المخزون وبينحسب بالتقارير.</p>
       <label for="posn">اسم الزبون (اختياري)<input id="posn" value="${esc(sh.name||"")}" placeholder="زبون بالدكان"></label>
+      <label for="posnote" style="margin-top:8px">ملاحظات (اختياري)<textarea id="posnote" style="min-height:56px" placeholder="مثلا: ابن الجيران، دفع ٥ ودين ٢">${esc(sh.note||"")}</textarea></label>
       <input id="posq" class="search" type="search" placeholder="🔍 دوّر على صنف..." value="${esc(sh.q||"")}" style="margin-top:10px">
       <div id="poslist">${posListHTML(sh)}</div>
       <div id="postotal">${posTotalHTML(sh)}</div>`;
@@ -992,7 +997,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-02.1";
+const APP_VERSION="2026-12-02.2";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1031,6 +1036,8 @@ document.addEventListener("input", ev=>{
   if(ev.target.dataset && ev.target.dataset.epf && S.epDraft){ S.epDraft[ev.target.dataset.epf]=ev.target.value; return; }
   if(ev.target.id==="posq"&&S.sheet){ S.sheet.q=ev.target.value; $("#poslist").innerHTML=posListHTML(S.sheet); return; }
   if(ev.target.id==="posn"&&S.sheet){ S.sheet.name=ev.target.value; return; }
+  if(ev.target.id==="posnote"&&S.sheet){ S.sheet.note=ev.target.value; return; }
+  if(ev.target.id==="oq"){ S.oq=ev.target.value; const pos=ev.target.selectionStart; renderOrders(); const q=$("#oq"); q.focus(); q.setSelectionRange(pos,pos); return; }
   if(ev.target.id==="q"){ S.q=ev.target.value; if(S.q.trim()){ S.cat=""; S.tag=""; S.offersOnly=false; S.newOnly=false; } const pos=ev.target.selectionStart; renderShop(); const q=$("#q"); q.focus(); q.setSelectionRange(pos,pos); }
   if(S.editing && ["bu","bp","bk","pp","ps","pk"].includes(ev.target.id)){
     readProductForm(); updateCalc();
@@ -1054,6 +1061,8 @@ document.addEventListener("click", async ev=>{
     if(d.rstar){ readReviewDraft(); S.sheet.rv.stars=+d.rstar; return renderSheet(); }
     if(d.askdelrev){ readReviewDraft(); S.confirmRev=d.askdelrev; return renderSheet(); }
     if(d.delrev){ readReviewDraft(); S.confirmRev=null; t.disabled=true; await store.deleteReview(d.delrev); if(S.sheet&&S.sheet.rv&&d.delrev.endsWith("_"+S.user.uid)) S.sheet.rv=null; renderSheet(); return toast("انحذف التقييم"); }
+    if(d.ofstatus!==undefined){ S.ofStatus=d.ofstatus; return render(); }
+    if(d.oftype!==undefined){ S.ofType=d.oftype; return render(); }
     if(d.askdelorder){ S.confirmDelOrder=d.askdelorder; return render(); }
     if(d.delorder){ const o=S.orders.find(x=>x.id===d.delorder); if(!o||o.status!=="cancel") return; t.disabled=true; await store.deleteOrder(o.id); S.confirmDelOrder=null; if(S.sheet&&S.sheet.kind==="order"&&S.sheet.id===o.id) closeSheet(); render(); return toast("انحذف الطلب"); }
     if(d.order) return openSheet({kind:"order",id:d.order});
@@ -1114,6 +1123,7 @@ document.addEventListener("click", async ev=>{
       case "expclear": { S.expFrom=""; S.expTo=""; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
       case "nodelexp": S.confirmExp=null; return render();
       case "openrv": S.sheet.rvOpen=true; renderSheet(); { const f=$("#rform"); if(f){ f.scrollIntoView({block:"center"}); } } return;
+      case "ofclear": S.ofStatus=""; S.ofType=""; S.oq=""; return render();
       case "nodelorder": S.confirmDelOrder=null; S.confirmDelCancelled=false; return render();
       case "askdelcancelled": S.confirmDelCancelled=true; return render();
       case "delcancelled": { t.disabled=true; const l=S.orders.filter(o=>o.status==="cancel"); for(const o of l) await store.deleteOrder(o.id); S.confirmDelCancelled=false; render(); return toast(`انحذف ${num(l.length)} طلب ملغي`); }
@@ -1135,7 +1145,7 @@ document.addEventListener("click", async ev=>{
       case "possave": { const sh=S.sheet; sh.name=($("#posn").value||"").trim();
         const lines=S.products.filter(p=>sh.cart[p.id]).map(p=>({id:p.id,name:p.name,price:priceOf(p),qty:Math.min(sh.cart[p.id],p.stock||0)})).filter(l=>l.qty>0);
         if(!lines.length) return toast("اختار أصناف أول");
-        t.disabled=true; const o={uid:S.user.uid,name:sh.name||"زبون بالدكان",phone:"",address:"بالدكان",note:"",inPerson:true,items:lines,total:r2(lines.reduce((a,l)=>a+l.price*l.qty,0))};
+        t.disabled=true; const o={uid:S.user.uid,name:sh.name||"زبون بالدكان",phone:"",address:"بالدكان",note:(($("#posnote")||{}).value||sh.note||"").trim().slice(0,300),inPerson:true,items:lines,total:r2(lines.reduce((a,l)=>a+l.price*l.qty,0))};
         const id=await store.placeOrder(o); { const seen=LS.get(SEEN_KEY,[]); seen.unshift(id); LS.set(SEEN_KEY,seen.slice(0,300)); }
         await store.setStatus({...o,id,status:"new"},"done"); closeSheet(); render(); return toast("انسجل البيع ✅ "+money(o.total)); }
       case "offersOnly": S.offersOnly=!S.offersOnly; S.tag=""; S.q=""; S.newOnly=false; return render();
