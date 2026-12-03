@@ -306,6 +306,8 @@ function localStore(){
     watchReviews(f){ subs.r.push(f); f((db.reviews||[]).slice()); },
     async saveReview(r){ const id=r.pid+"_"+r.uid; db.reviews=(db.reviews||[]).filter(x=>x.id!==id); db.reviews.push({...r,id,createdAt:Date.now()}); save(); emit(); },
     async deleteOrder(id){ db.orders=db.orders.filter(o=>o.id!==id); save(); emit(); },
+    async placeDirectSale(o){ const id=uid(); let ct=0; const items=o.items.map(it=>{ const c=(db.costs[it.id]||{}).unitCost||0; ct+=c*it.qty; const p=db.products.find(q=>q.id===it.id); if(p) p.stock=Math.max(0,(p.stock||0)-it.qty); return {...it,unitCost:c}; });
+      db.orders.push({...o,id,items,createdAt:Date.now(),doneAt:Date.now(),status:"done",stockOut:true,costTotal:r2(ct)}); save(); emit(); return id; },
     async editOrder(id,qtys,extra){ const x=db.orders.find(o=>o.id===id); if(!x) return; const its=x.items, taken=takenOut(x);
       const ni=its.map((it,i)=>({...it,qty:Math.max(0,Math.round(qtys[i]??it.qty))}));
       if(taken) ni.forEach((it,i)=>{ const d=it.qty-its[i].qty, p=db.products.find(q=>q.id===it.id); if(p&&d){ if(d>0&&(p.stock||0)<d) throw {code:"no-stock"}; p.stock=Math.max(0,(p.stock||0)-d); } });
@@ -363,6 +365,15 @@ function firebaseStore(){
     watchReviews(f){ fs.collection("reviews").onSnapshot(s=>f(s.docs.map(d=>{ const x=d.data(); return {id:d.id,...x,createdAt:ms(x.createdAt)}; })), e=>{ console.warn("reviews",e); f([]); }); },
     async saveReview(r){ await fs.collection("reviews").doc(r.pid+"_"+r.uid).set({...r,createdAt:TS()}); },
     async deleteOrder(id){ await fs.collection("orders").doc(id).delete(); },
+    // In-shop sale: written as delivered straight away, stock taken in the same transaction (no "new" step).
+    async placeDirectSale(o){ const ref=fs.collection("orders").doc();
+      await fs.runTransaction(async tx=>{
+        const prods=await Promise.all(o.items.map(it=>tx.get(fs.collection("products").doc(it.id))));
+        const costs=await Promise.all(o.items.map(it=>tx.get(fs.collection("costs").doc(it.id))));
+        let ct=0; const items=o.items.map((it,i)=>{ const c=costs[i].exists?(costs[i].data().unitCost||0):0; ct+=c*it.qty; return {...it,unitCost:c}; });
+        prods.forEach((p,i)=>{ if(p.exists) tx.update(p.ref,{stock:Math.max(0,(p.data().stock||0)-o.items[i].qty)}); });
+        tx.set(ref,{...o,items,status:"done",stockOut:true,costTotal:r2(ct),createdAt:TS(),doneAt:TS()});
+      }); return ref.id; },
     // Edit quantities of an order (partial return). If the order already took stock, the difference goes back to (or comes from) the shelf.
     async editOrder(id,qtys,extra){ const ref=fs.collection("orders").doc(id);
       await fs.runTransaction(async tx=>{
@@ -1029,7 +1040,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-02.3";
+const APP_VERSION="2026-12-03.1";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1194,8 +1205,8 @@ document.addEventListener("click", async ev=>{
         const lines=S.products.filter(p=>sh.cart[p.id]).map(p=>({id:p.id,name:p.name,price:priceOf(p),qty:Math.min(sh.cart[p.id],p.stock||0)})).filter(l=>l.qty>0);
         if(!lines.length) return toast("اختار أصناف أول");
         t.disabled=true; const o={uid:S.user.uid,name:sh.name||"زبون بالدكان",phone:"",address:"بالدكان",note:(($("#posnote")||{}).value||sh.note||"").trim().slice(0,300),inPerson:true,items:lines,total:r2(lines.reduce((a,l)=>a+l.price*l.qty,0))};
-        const id=await store.placeOrder(o); { const seen=LS.get(SEEN_KEY,[]); seen.unshift(id); LS.set(SEEN_KEY,seen.slice(0,300)); }
-        await store.setStatus({...o,id,status:"new"},"done"); closeSheet(); render(); return toast("انسجل البيع ✅ "+money(o.total)); }
+        const id=await store.placeDirectSale(o); { const seen=LS.get(SEEN_KEY,[]); seen.unshift(id); LS.set(SEEN_KEY,seen.slice(0,300)); }
+        closeSheet(); render(); return toast("انسجل البيع ✅ "+money(o.total)); }
       case "offersOnly": S.offersOnly=!S.offersOnly; S.tag=""; S.q=""; S.newOnly=false; return render();
       case "clearFilters": S.q=""; S.cat=""; S.tag=""; S.offersOnly=false; S.newOnly=false; return render();
       case "new": S.editing=blankProduct(); return render();
