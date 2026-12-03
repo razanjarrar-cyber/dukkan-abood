@@ -308,7 +308,7 @@ function localStore(){
     async deleteOrder(id){ db.orders=db.orders.filter(o=>o.id!==id); save(); emit(); },
     async placeDirectSale(o){ const id=uid(); let ct=0; const items=o.items.map(it=>{ const c=(db.costs[it.id]||{}).unitCost||0; ct+=c*it.qty; const p=db.products.find(q=>q.id===it.id); if(p) p.stock=Math.max(0,(p.stock||0)-it.qty); return {...it,unitCost:c}; });
       db.orders.push({...o,id,items,createdAt:Date.now(),doneAt:Date.now(),status:"done",stockOut:true,costTotal:r2(ct)}); save(); emit(); return id; },
-    async editOrder(id,qtys,extra){ const x=db.orders.find(o=>o.id===id); if(!x) return; const its=x.items, taken=takenOut(x);
+    async editOrder(o,qtys,extra){ const x=db.orders.find(y=>y.id===o.id); if(!x) return; const its=x.items, taken=takenOut(x);
       const ni=its.map((it,i)=>({...it,qty:Math.max(0,Math.round(qtys[i]??it.qty))}));
       if(taken) ni.forEach((it,i)=>{ const d=it.qty-its[i].qty, p=db.products.find(q=>q.id===it.id); if(p&&d){ if(d>0&&(p.stock||0)<d) throw {code:"no-stock"}; p.stock=Math.max(0,(p.stock||0)-d); } });
       const kept=ni.filter(i=>i.qty>0), oldT=x.total||0; x.items=kept; x.total=r2(kept.reduce((a,i)=>a+i.price*i.qty,0));
@@ -366,43 +366,30 @@ function firebaseStore(){
     async saveReview(r){ await fs.collection("reviews").doc(r.pid+"_"+r.uid).set({...r,createdAt:TS()}); },
     async deleteOrder(id){ await fs.collection("orders").doc(id).delete(); },
     // In-shop sale: written as delivered straight away, stock taken in the same transaction (no "new" step).
-    async placeDirectSale(o){ const ref=fs.collection("orders").doc();
-      await fs.runTransaction(async tx=>{
-        const prods=await Promise.all(o.items.map(it=>tx.get(fs.collection("products").doc(it.id))));
-        const costs=await Promise.all(o.items.map(it=>tx.get(fs.collection("costs").doc(it.id))));
-        let ct=0; const items=o.items.map((it,i)=>{ const c=costs[i].exists?(costs[i].data().unitCost||0):0; ct+=c*it.qty; return {...it,unitCost:c}; });
-        prods.forEach((p,i)=>{ if(p.exists) tx.update(p.ref,{stock:Math.max(0,(p.data().stock||0)-o.items[i].qty)}); });
-        tx.set(ref,{...o,items,status:"done",stockOut:true,costTotal:r2(ct),createdAt:TS(),doneAt:TS()});
-      }); return ref.id; },
+    async placeDirectSale(o){ const ref=fs.collection("orders").doc(), b=fs.batch(), inc=firebase.firestore.FieldValue.increment;
+      let ct=0; const items=o.items.map(it=>{ const c=+((S.costs[it.id]||{}).unitCost)||0; ct+=c*it.qty; return {...it,unitCost:c}; });
+      o.items.forEach(it=>b.update(fs.collection("products").doc(it.id),{stock:inc(-it.qty)}));
+      b.set(ref,{...o,items,status:"done",stockOut:true,costTotal:r2(ct),createdAt:TS(),doneAt:TS()});
+      b.commit().catch(e=>toast(arabicError(e))); return ref.id; },
     // Edit quantities of an order (partial return). If the order already took stock, the difference goes back to (or comes from) the shelf.
-    async editOrder(id,qtys,extra){ const ref=fs.collection("orders").doc(id);
-      await fs.runTransaction(async tx=>{
-        const cur=await tx.get(ref); if(!cur.exists) return; const x=cur.data(), its=x.items||[], taken=takenOut(x);
-        const prods=await Promise.all(its.map(it=>tx.get(fs.collection("products").doc(it.id))));
-        const ni=its.map((it,i)=>({...it,qty:Math.max(0,Math.round(qtys[i]??it.qty))}));
-        if(taken) prods.forEach((p,i)=>{ const d=ni[i].qty-its[i].qty; if(!p.exists||!d) return; const s=p.data().stock||0; if(d>0&&s<d) throw {code:"no-stock"}; tx.update(p.ref,{stock:Math.max(0,s-d)}); });
-        const kept=ni.filter(i=>i.qty>0), total=r2(kept.reduce((a,i)=>a+i.price*i.qty,0));
-        const upd={...(extra||{}),items:kept,total,editLog:firebase.firestore.FieldValue.arrayUnion({at:Date.now(),from:its.map(i=>i.name+" ×"+i.qty).join("، "),to:kept.map(i=>i.name+" ×"+i.qty).join("، "),refund:r2((x.total||0)-total)})};
-        if(x.status==="done") upd.costTotal=r2(kept.reduce((a,i)=>a+(i.unitCost||0)*i.qty,0));
-        tx.update(ref,upd);
-      }); },
+    async editOrder(x,qtys,extra){ const ref=fs.collection("orders").doc(x.id), b=fs.batch(), inc=firebase.firestore.FieldValue.increment;
+      const its=x.items||[], taken=takenOut(x), ni=its.map((it,i)=>({...it,qty:Math.max(0,Math.round(qtys[i]??it.qty))}));
+      if(taken) ni.forEach((it,i)=>{ const d=it.qty-its[i].qty; if(d) b.update(fs.collection("products").doc(it.id),{stock:inc(-d)}); });
+      const kept=ni.filter(i=>i.qty>0), total=r2(kept.reduce((a,i)=>a+i.price*i.qty,0));
+      const upd={...(extra||{}),items:kept,total,editLog:firebase.firestore.FieldValue.arrayUnion({at:Date.now(),from:its.map(i=>i.name+" ×"+i.qty).join("، "),to:kept.map(i=>i.name+" ×"+i.qty).join("، "),refund:r2((x.total||0)-total)})};
+      if(x.status==="done") upd.costTotal=r2(kept.reduce((a,i)=>a+(i.unitCost||0)*i.qty,0));
+      b.update(ref,upd); await b.commit(); },
     async deleteReview(id){ await fs.collection("reviews").doc(id).delete(); },
     async placeOrder(o){ const r=await fs.collection("orders").add({...o,status:"new",createdAt:TS()}); return r.id; },
+    // Batched writes + increment instead of transactions: they apply locally at once (the screen updates right away) and sync when online.
     async setStatus(o,status){
-      const ref=fs.collection("orders").doc(o.id);
-      if(status===o.status) return;
-      // Stock leaves the shelf when the order goes out for delivery (or is delivered) and comes back if it returns to new/cancelled.
-      await fs.runTransaction(async tx=>{
-        const cur = await tx.get(ref); if(!cur.exists) return; const x=cur.data(), its=x.items||[];
-        if(x.status===status) return;
-        const prods = await Promise.all(its.map(it=>tx.get(fs.collection("products").doc(it.id))));
-        const costs = status==="done" ? await Promise.all(its.map(it=>tx.get(fs.collection("costs").doc(it.id)))) : [];
-        const had=takenOut(x), want=OUT_STATES.includes(status), upd={status,stockOut:want};
-        if(want!==had) prods.forEach((p,i)=>{ if(p.exists){ const s=p.data().stock||0; tx.update(p.ref,{stock: want?Math.max(0,s-its[i].qty):s+its[i].qty}); } });
-        if(status==="done"){ let ct=0; upd.items=its.map((it,i)=>{ const c=costs[i].exists?(costs[i].data().unitCost||0):0; ct+=c*it.qty; return {...it,unitCost:c}; }); upd.costTotal=r2(ct); upd.doneAt=TS(); }
-        else if(x.status==="done"){ upd.costTotal=firebase.firestore.FieldValue.delete(); upd.doneAt=firebase.firestore.FieldValue.delete(); }
-        tx.update(ref,upd);
-      });
+      const ref=fs.collection("orders").doc(o.id), inc=firebase.firestore.FieldValue.increment;
+      if(status===o.status) return; const its=o.items||[], b=fs.batch();
+      const had=takenOut(o), want=OUT_STATES.includes(status), upd={status,stockOut:want};
+      if(want!==had) its.forEach(it=>b.update(fs.collection("products").doc(it.id),{stock:inc(want?-it.qty:it.qty)}));
+      if(status==="done"){ let ct=0; upd.items=its.map(it=>{ const c=+((S.costs[it.id]||{}).unitCost)||0; ct+=c*it.qty; return {...it,unitCost:c}; }); upd.costTotal=r2(ct); upd.doneAt=TS(); }
+      else if(o.status==="done"){ upd.costTotal=firebase.firestore.FieldValue.delete(); upd.doneAt=firebase.firestore.FieldValue.delete(); }
+      b.update(ref,upd); await b.commit();
     }
   };
 }
@@ -1011,6 +998,8 @@ function pingPush(now){ const key=finance().pushKey; if(!key||store.demo) return
     headers:{Authorization:"Bearer "+key,Accept:"application/vnd.github+json","Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:{args:""}})})
     .then(r=>r.status===204?true:("HTTP "+r.status)).catch(e=>String(e.message||e));
   if(now) return go(); clearTimeout(pingT); pingT=setTimeout(go,4000); return Promise.resolve(true); }
+// Firestore applies writes locally right away; the server ack can lag on a weak connection, so don't make the screen wait for it.
+const soon = p => { p.catch(e=>toast(arabicError(e))); return Promise.race([p,new Promise(r=>setTimeout(r,1500))]); };
 async function askNotify(){ try{ const r=await Notification.requestPermission(); toast(r==="granted"?"تمام، الإشعارات شغالة 🔔":"ما انفعلت الإشعارات"); if(r==="granted") setupPush(); }catch(e){ toast("هالمتصفح ما بيدعم الإشعارات"); } }
 function setupPush(){ const u=S.user; if(!u||u.admin||notifPerm()!=="granted") return; store.enablePush(u).then(ok=>{ S.pushOn=ok; }).catch(e=>console.warn("push",e)); }
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
@@ -1040,7 +1029,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-03.1";
+const APP_VERSION="2026-12-03.2";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1150,7 +1139,7 @@ document.addEventListener("click", async ev=>{
     if(d.edit){ closeSheet(); S.tab="stock"; const p=S.products.find(x=>x.id===d.edit); S.editing={...blankProduct(),...JSON.parse(JSON.stringify(p)),_cost:unitCost(p.id),_buy:{units:"",packPrice:"",packs:1}}; window.scrollTo(0,0); return render(); }
     if(d.emoji){ readProductForm(); S.editing.emoji=S.editing.emoji===d.emoji?"":d.emoji; return renderStock(); }
     if(d.delimg!==undefined){ readProductForm(); S.editing.images.splice(+d.delimg,1); return renderStock(); }
-    if(d.status){ const [id,st]=d.status.split(":"); const o=S.orders.find(x=>x.id===id), wasOut=takenOut(o); t.disabled=true; await store.setStatus({...o},st); return toast({new:"رجع جديد",out:"طلع للتوصيل وانخصم من المخزون",done:"وصل ✅",cancel:"انلغى الطلب"}[st]+(wasOut&&!OUT_STATES.includes(st)?" ورجعت الكمية للمخزون":"")); }
+    if(d.status){ const [id,st]=d.status.split(":"); const o=S.orders.find(x=>x.id===id), wasOut=takenOut(o); t.disabled=true; await soon(store.setStatus({...o},st)); render(); return toast({new:"رجع جديد",out:"طلع للتوصيل وانخصم من المخزون",done:"وصل ✅",cancel:"انلغى الطلب"}[st]+(wasOut&&!OUT_STATES.includes(st)?" ورجعت الكمية للمخزون":"")); }
     if(d.endoffer){ const p=S.products.find(x=>x.id===d.endoffer); const {id,...rest}=p; await store.saveProduct({id,...rest,offer:null}); return toast("وقّفنا العرض"); }
     if(d.delcat!==undefined){ const s={...S.settings,categories:S.settings.categories.filter((_,i)=>i!==+d.delcat)}; return store.saveSettings(s); }
     if(d.askdelexp!==undefined){ S.confirmExp=+d.askdelexp; return render(); }
@@ -1176,12 +1165,12 @@ document.addEventListener("click", async ev=>{
       case "saveorderedit": { const sh=S.sheet, o=S.orders.find(x=>x.id===sh.id); if(!o||!sh.ed) return;
         if(!sh.ed.qty.some(q=>q>0)) return toast("إذا رجع كله، استعمل \"استرجاع كامل\"");
         const diff=r2((o.total||0)-o.items.reduce((a,i,k)=>a+i.price*sh.ed.qty[k],0));
-        t.disabled=true; await store.editOrder(o.id,sh.ed.qty); sh.ed=null; renderSheet(); render();
+        t.disabled=true; await soon(store.editOrder(o,sh.ed.qty)); sh.ed=null; renderSheet(); render();
         return toast("انحفظ التعديل ✅"+(diff>0?" · رجّع للزبون "+money(diff):diff<0?" · الزبون بيدفع "+money(-diff):"")); }
       case "askreturnall": S.sheet.confirmReturn=true; return renderSheet();
       case "noreturn": S.sheet.confirmReturn=false; return renderSheet();
       case "returnall": { const o=S.orders.find(x=>x.id===S.sheet.id); if(!o) return; t.disabled=true;
-        await store.setStatus({...o},"cancel"); await store.editOrder(o.id,o.items.map(i=>i.qty),{returned:true});
+        await soon(store.setStatus({...o},"cancel")); await soon(store.editOrder({...o,status:"cancel",stockOut:false},o.items.map(i=>i.qty),{returned:true}));
         S.sheet.confirmReturn=false; renderSheet(); render(); return toast("↩️ انرجع الطلب كله · رجّع للزبون "+money(o.total)); }
       case "nodelorder": S.confirmDelOrder=null; S.confirmDelCancelled=false; return render();
       case "askdelcancelled": S.confirmDelCancelled=true; return render();
