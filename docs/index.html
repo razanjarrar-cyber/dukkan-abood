@@ -546,7 +546,7 @@ function renderOrders(){
   const fmt=t=>new Date(t).toLocaleString("ar",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
   const openOrders=list.filter(o=>o.status==="new"||o.status==="out");
   $("#view").innerHTML=`<h2>${u.admin?"الطلبات":"طلباتي"}</h2>
-    ${u.admin?notifyBanner():""}${u.admin?`<button class="primary" style="margin-bottom:10px" data-act="pos">🏪 سجّل بيع مباشر</button>`:""}${u.admin?`<p class="muted">${openOrders.length?`في ${num(openOrders.length)} طلب بحاجة لتوصيل.`:"كل الطلبات وصلت."}</p>`:""}
+    ${u.admin?notifyBanner():""}${u.admin?`<button class="primary" style="margin-bottom:10px" data-act="pos">🏪 سجّل بيع مباشر</button> <button class="ghost" style="margin-bottom:10px" data-act="ret">↩️ ترجيع أغراض</button>`:""}${u.admin?`<p class="muted">${openOrders.length?`في ${num(openOrders.length)} طلب بحاجة لتوصيل.`:"كل الطلبات وصلت."}</p>`:""}
     ${u.admin?`<input id="oq" class="search" type="search" placeholder="🔍 دوّر باسم الزبون أو الصنف..." value="${esc(S.oq||"")}">
       <div class="tagchips">${[["","الكل"],["new","جديد"],["out","بالتوصيل"],["done","وصل"],["cancel","ملغي"]].map(([k,t])=>`<button class="${(S.ofStatus||"")===k?"on":""}" data-ofstatus="${k}">${t} (${num(k?all.filter(o=>o.status===k).length:all.length)})</button>`).join("")}</div>
       <div class="tagchips">${[["","كل الأنواع"],["delivery","🛵 توصيل"],["shop","🏪 بيع مباشر"]].map(([k,t])=>`<button class="${(S.ofType||"")===k?"on":""}" data-oftype="${k}">${t}</button>`).join("")}</div>
@@ -934,6 +934,12 @@ function renderSheet(){
       <input id="posq" class="search" type="search" placeholder="🔍 دوّر على صنف..." value="${esc(sh.q||"")}" style="margin-top:10px">
       <div id="poslist">${posListHTML(sh)}</div>
       <div id="postotal">${posTotalHTML(sh)}</div>`;
+  } else if(sh.kind==="ret"){
+    h=`<div class="row"><h2>ترجيع أغراض ↩️</h2><button class="ghost" data-act="close">سكّر</button></div>
+      <p class="muted" style="margin-top:0">اختاري الأغراض اللي رجعت والكمية. بترجع للمخزون وبتنشال من المبيعات، من آخر بيعة فيها هالصنف.</p>
+      <input id="posq" class="search" type="search" placeholder="🔍 دوّر على صنف..." value="${esc(sh.q||"")}">
+      <div id="poslist">${posListHTML(sh)}</div>
+      <div id="postotal">${posTotalHTML(sh)}</div>`;
   } else if(sh.kind==="order"){ const o=S.orders.find(x=>x.id===sh.id); if(!o) return closeSheet(); const u=S.user;
     const fmt=t=>new Date(t).toLocaleString("ar",{weekday:"long",day:"numeric",month:"long",hour:"numeric",minute:"2-digit"});
     h=`<div class="row"><h2>${u.admin?esc(o.name):"طلبي"}</h2><button class="ghost" data-act="close">سكّر</button></div>
@@ -963,8 +969,18 @@ function renderSheet(){
   }
   el.innerHTML=h; el.hidden=false; $("#scrim").hidden=false;
 }
+// Quick return: how many of each product were sold (delivered orders), newest sale first.
+const doneOrders = () => S.orders.filter(o=>o.status==="done").sort((a,b)=>(b.doneAt||b.createdAt)-(a.doneAt||a.createdAt));
+function soldQty(){ const m={}; doneOrders().forEach(o=>(o.items||[]).forEach(i=>{ m[i.id]=(m[i.id]||0)+(+i.qty||0); })); return m; }
+const retPrice = id => { for(const o of doneOrders()){ const i=(o.items||[]).find(x=>x.id===id); if(i) return +i.price||0; } return 0; };
 function posListHTML(sh){
   const q=(sh.q||"").trim();
+  if(sh.kind==="ret"){ const sold=soldQty();
+    let items=S.products.filter(p=>sold[p.id]>0); if(q) items=items.filter(p=>(p.name+" "+(p.desc||"")).includes(q));
+    items.sort((a,b)=>(!!sh.cart[b.id])-(!!sh.cart[a.id]));
+    return items.map(p=>`<div class="line"><span class="thumb">${pic(p)}</span><div class="nm"><b>${esc(p.name)}</b><div class="muted">${money(retPrice(p.id))} · انباع ${num(sold[p.id])}</div></div>
+      <div class="qty"><button data-posdec="${p.id}" aria-label="أنقص">−</button><b style="min-width:20px;text-align:center">${num(sh.cart[p.id]||0)}</b><button data-posinc="${p.id}" aria-label="زيد" ${(sh.cart[p.id]||0)>=sold[p.id]?"disabled":""}>+</button></div></div>`).join("")
+      || `<div class="empty">${q?"ما لقينا صنف انباع بهالاسم.":"لسا ما انباع اشي."}</div>`; }
   let items=S.products.filter(p=>p.active!==false||sh.cart[p.id]);
   if(q) items=items.filter(p=>(p.name+" "+(p.desc||"")).includes(q));
   items.sort((a,b)=>(!!sh.cart[b.id])-(!!sh.cart[a.id]));
@@ -973,6 +989,9 @@ function posListHTML(sh){
     || `<div class="empty">${q?"ما لقينا صنف بهالاسم.":"ما في بضاعة."}</div>`;
 }
 function posTotalHTML(sh){
+  if(sh.kind==="ret"){ const ids=Object.keys(sh.cart), n=ids.reduce((a,id)=>a+sh.cart[id],0), total=r2(ids.reduce((a,id)=>a+retPrice(id)*sh.cart[id],0));
+    return `<div class="total"><span>بترجّعي للزبون${n?` (${num(n)} حبة)`:""}</span><span>${money(total)}</span></div>
+      <button class="primary" data-act="retsave" ${n?"":"disabled"}>رجّع للمخزون</button>`; }
   const lines=S.products.filter(p=>sh.cart[p.id]), n=lines.reduce((a,p)=>a+sh.cart[p.id],0), total=r2(lines.reduce((a,p)=>a+priceOf(p)*sh.cart[p.id],0));
   return `<div class="total"><span>المجموع${n?` (${num(n)} حبة)`:""}</span><span>${money(total)}</span></div>
       <button class="primary" data-act="possave" ${lines.length?"":"disabled"}>سجّل البيع</button>`;
@@ -1041,7 +1060,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-04.1";
+const APP_VERSION="2026-12-07.1";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1119,7 +1138,7 @@ document.addEventListener("click", async ev=>{
     if(d.tag!==undefined){ S.tag=S.tag===d.tag?"":d.tag; S.offersOnly=false; S.q=""; S.newOnly=false; return render(); }
     if(d.period){ S.period=d.period; return render(); }
     if(d.posinc||d.posdec){ const sh=S.sheet, id=d.posinc||d.posdec, p=S.products.find(x=>x.id===id); sh.name=($("#posn")||{}).value||sh.name;
-      sh.cart[id]=Math.max(0,Math.min((sh.cart[id]||0)+(d.posinc?1:-1), p?p.stock||0:0)); if(!sh.cart[id]) delete sh.cart[id]; $("#poslist").innerHTML=posListHTML(sh); $("#postotal").innerHTML=posTotalHTML(sh); return; }
+      sh.cart[id]=Math.max(0,Math.min((sh.cart[id]||0)+(d.posinc?1:-1), sh.kind==="ret"?(soldQty()[id]||0):p?p.stock||0:0)); if(!sh.cart[id]) delete sh.cart[id]; $("#poslist").innerHTML=posListHTML(sh); $("#postotal").innerHTML=posTotalHTML(sh); return; }
     if(d.askdelpur){ if(S.editing) readProductForm(); S.confirmPur=d.askdelpur; return S.sheet?renderSheet():renderStock(); }
     if(d.editpur){ if(S.editing) readProductForm(); const [id,iS]=d.editpur.split(":"), x=((S.costs[id]||{}).purchases||[])[+iS]; if(!x) return;
       S.editPur=d.editpur; S.confirmPur=null; S.epDraft={units:x.units,packPrice:x.packPrice,packs:x.packs||1,date:x.date||todayStr()}; return S.sheet?renderSheet():renderStock(); }
@@ -1208,6 +1227,15 @@ document.addEventListener("click", async ev=>{
       case "notifyBuyer": LS.set("dukkan-notif-asked",true); await askNotify(); return render();
       case "noNotify": LS.set("dukkan-notif-asked",true); return render();
       case "pos": return openSheet({kind:"pos",cart:{},name:""});
+      case "ret": return openSheet({kind:"ret",cart:{}});
+      case "retsave": { const want={...S.sheet.cart}; if(!Object.keys(want).length) return toast("اختاري أغراض أول");
+        t.disabled=true; let refund=0, pcs=0;
+        for(const o of doneOrders()){ const its=o.items||[]; if(!its.some(i=>want[i.id])) continue;
+          const qty=its.map(i=>{ const take=Math.min(want[i.id]||0,i.qty); if(take){ want[i.id]-=take; refund+=take*i.price; pcs+=take; } return i.qty-take; });
+          if(qty.every(q=>q===0)){ await soon(store.setStatus({...o},"cancel")); await soon(store.editOrder({...o,status:"cancel",stockOut:false},its.map(i=>i.qty),{returned:true})); }
+          else await soon(store.editOrder({...o},qty));
+          if(!Object.values(want).some(v=>v>0)) break; }
+        closeSheet(); render(); return toast(`↩️ رجع ${num(pcs)} حبة للمخزون · رجّعي للزبون ${money(r2(refund))}`); }
       case "possave": { const sh=S.sheet; sh.name=($("#posn").value||"").trim();
         const lines=S.products.filter(p=>sh.cart[p.id]).map(p=>({id:p.id,name:p.name,price:priceOf(p),qty:Math.min(sh.cart[p.id],p.stock||0)})).filter(l=>l.qty>0);
         if(!lines.length) return toast("اختار أصناف أول");
