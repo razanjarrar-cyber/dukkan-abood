@@ -570,6 +570,8 @@ function renderOrders(){
 
 /* ----- stock ----- */
 function blankProduct(){ return {name:"",desc:"",emoji:"",images:[],cat:"",tags:[],price:"",stock:0,offer:null,active:true,_cost:0,_buy:{units:"",packPrice:"",packs:1}}; }
+// Name search on the stock and inventory lists: hides rows in place so typed counts and focus stay.
+const nfHide = p => S.sq&&S.sq.trim()&&!(p.name+" "+(p.desc||"")).includes(S.sq.trim()) ? "hidden" : "";
 function renderStock(){
   const e=S.editing;
   if(!e){
@@ -580,8 +582,9 @@ function renderStock(){
     $("#view").innerHTML=`<div class="row"><h2>البضاعة</h2><button class="cartbtn" data-act="new">+ صنف جديد</button></div>
       ${low.length?`<p class="low">⚠️ ${num(low.length)} أصناف قربت تخلص أو خلصت.</p>`:""}
       ${outN?`<p class="muted">🛵 في ${num(outN)} حبة طالعة بالتوصيل، ومش محسوبة بالمخزون اللي تحت.</p>`:""}
+      <input class="search namefilter" type="search" placeholder="🔍 دوّر على صنف بالاسم..." value="${esc(S.sq||"")}">
       <div class="list">${S.products.map(p=>{ const c=unitCost(p.id), m=priceOf(p)-c; return `
-        <div class="item"><span class="thumb">${pic(p)}</span>
+        <div class="item" data-name="${esc(p.name)}" ${nfHide(p)}><span class="thumb">${pic(p)}</span>
           <div class="nm"><b>${esc(p.name)}</b><div class="muted" style="font-size:.85rem">${esc(p.cat||"")} · <span class="${shelf(p)<=3?"low":""}">المخزون ${num(shelf(p))}</span>${outQ[p.id]?` · <b style="color:var(--bad)">🛵 ${num(outQ[p.id])} بالتوصيل</b>`:""}${p.active===false?" · مخفي":""}</div>
             <div class="margin ${m>0?"good":"bad"}">بيع ${money(priceOf(p))} · تكلفة ${money(c)} · ربح ${money(m)}</div></div>
           <button class="ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("")||`<div class="empty"><div class="big">📦</div>ما في بضاعة لسا.<br>كبس "+ صنف جديد" لتضيف أول صنف.</div>`}</div>`;
@@ -688,7 +691,8 @@ function renderInventory(){
     <div class="stats"><div class="stat"><b>${num(pcs)}</b>حبة بالرفوف</div><div class="stat"><b>${money(vCost)}</b>قيمتها بالتكلفة</div>
       <div class="stat"><b>${money(vSale)}</b>قيمتها بسعر البيع</div><div class="stat profit"><b>${money(vSale-vCost)}</b>ربح متوقع</div></div>
     <p class="muted" style="font-size:.9rem">عدّ اللي عالرف واكتبه بخانة "العدد". إذا في فرق بيبين، وبتقدر تعتمد الجرد عشان يصير المخزون مثل العدد. الطالع بالتوصيل مش محسوب بالمخزون.</p>
-    <div class="list">${rows.map(r=>`<div class="item" style="flex-wrap:wrap">
+    <input class="search namefilter" type="search" placeholder="🔍 دوّر على صنف بالاسم..." value="${esc(S.sq||"")}">
+    <div class="list">${rows.map(r=>`<div class="item" data-name="${esc(r.p.name)}" style="flex-wrap:wrap" ${nfHide(r.p)}>
       <span class="thumb">${pic(r.p)}</span>
       <div class="nm"><b>${esc(r.p.name)}</b>
         <div class="muted" style="font-size:.85rem">اشتريت ${num(r.bought)} · انباع ${num(r.sold)}${r.out?` · <b style="color:var(--bad)">🛵 ${num(r.out)} بالتوصيل</b>`:""}</div>
@@ -1064,7 +1068,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-10.1";
+const APP_VERSION="2026-12-10.2";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1104,6 +1108,8 @@ document.addEventListener("input", ev=>{
   if(ev.target.id==="posq"&&S.sheet){ S.sheet.q=ev.target.value; $("#poslist").innerHTML=posListHTML(S.sheet); return; }
   if(ev.target.id==="posn"&&S.sheet){ S.sheet.name=ev.target.value; return; }
   if(ev.target.id==="posnote"&&S.sheet){ S.sheet.note=ev.target.value; return; }
+  if(ev.target.classList.contains("namefilter")){ S.sq=ev.target.value; const q=S.sq.trim();
+    ev.target.parentNode.querySelectorAll(".list > .item[data-name]").forEach(el=>{ el.hidden=!!q&&!el.dataset.name.includes(q); }); return; }
   if(ev.target.id==="oq"){ S.oq=ev.target.value; const pos=ev.target.selectionStart; renderOrders(); const q=$("#oq"); q.focus(); q.setSelectionRange(pos,pos); return; }
   if(ev.target.id==="q"){ S.q=ev.target.value; if(S.q.trim()){ S.cat=""; S.tag=""; S.offersOnly=false; S.newOnly=false; } const pos=ev.target.selectionStart; renderShop(); const q=$("#q"); q.focus(); q.setSelectionRange(pos,pos); }
   if(S.editing && ["bu","bp","bk","pp","ps","pk"].includes(ev.target.id)){
