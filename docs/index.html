@@ -16,7 +16,7 @@
 <title>دكان عبود</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Baloo+Bhaijaan+2:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Lemonada:wght@500;700&family=Baloo+Bhaijaan+2:wght@400;600;700&display=swap">
 <style>
 /* Layout: a corner-shop counter. Striped awning header, shelves of product tiles, a cart sheet that slides up from the bottom. */
 :root{
@@ -237,8 +237,55 @@ input[type=number],input[type=tel]{direction:ltr;text-align:right}
 
 .order.o-new{border-inline-start-color:var(--sun)}
 .order.o-done{border-inline-start-color:var(--ok)}
+/* theme picker + playful extras */
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.themes button{border:3px solid var(--line);background:var(--surface);border-radius:16px;padding:0;overflow:hidden;text-align:center;font-weight:700}
+.themes button.on{border-color:var(--fg)}
+.themes .sw{height:16px;display:block}
+.themes .pv{display:flex;gap:6px;align-items:center;justify-content:center;padding:10px 6px 4px}
+.themes .pv i{width:22px;height:22px;border-radius:50%;display:inline-block;border:2px solid rgba(0,0,0,.08)}
+.themes .nm{display:block;padding:2px 6px 10px}
+:root[data-palette="kids"] .card:nth-child(4n+2) .em{background:color-mix(in srgb,#4FC3F7 28%,var(--surface))}
+:root[data-palette="kids"] .card:nth-child(4n+3) .em{background:color-mix(in srgb,#FFD84D 35%,var(--surface))}
+:root[data-palette="kids"] .card:nth-child(4n+4) .em{background:color-mix(in srgb,#7EE0A8 30%,var(--surface))}
+:root[data-palette="kids"] .card{border-bottom-color:var(--awning2)}
+:root[data-palette="kids"] .add,:root[data-palette="kids"] .cartbtn,:root[data-palette="kids"] .primary{border-radius:999px;box-shadow:0 4px 0 color-mix(in srgb,var(--accent) 55%,#000)}
+:root[data-palette="kids"] .logo b{font-weight:700;font-size:1.5rem;white-space:nowrap}
+@media (max-width:420px){:root[data-palette="kids"] .logo b{font-size:1.25rem}}
+:root[data-palette="kids"] h2{font-weight:700}
 </style>
+
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+<script>
+/* Shop colour themes. The admin picks one in Settings (settings/shop.theme); it applies for every buyer. classic = the original look (CSS defaults). */
+window.THEMES={
+ classic:{name:"دكان عبود",emoji:"🍃",light:{bg:"#EAF6F1",surface:"#FFFFFF",shelf:"#D6EDE4",fg:"#1E2B33",muted:"#5C6F78",awning:"#E8473C",awning2:"#FFFFFF",accent:"#0E8F6B","accent-fg":"#FFFFFF",sun:"#FFC93C",line:"#C9E0D7"},
+   dark:{bg:"#11201C",surface:"#1A2C27",shelf:"#22392F",fg:"#EAF4F0",muted:"#9DB5AC",awning:"#D9443A",awning2:"#2A3D37",accent:"#34C08F","accent-fg":"#08201A",sun:"#FFC93C",line:"#2E4A40"}},
+ kids:{name:"طفولي",emoji:"🎈",font:"Lemonada",light:{bg:"#FFF6E5",surface:"#FFFFFF",shelf:"#FFE3F1",fg:"#2D2250",muted:"#6B5F8A",awning:"#E62E72",awning2:"#FFD84D",accent:"#6C4CF5","accent-fg":"#FFFFFF",sun:"#FFD84D",line:"#F4D3E6"},
+   dark:{bg:"#1C1633",surface:"#272046",shelf:"#3A2C5E",fg:"#FFF4FB",muted:"#C3B6E6",awning:"#E8407F",awning2:"#FFD84D",accent:"#A08BFF","accent-fg":"#1C1633",sun:"#FFD84D",line:"#43386A"}},
+ sea:{name:"بحر",emoji:"🌊",light:{bg:"#EAF3FA",surface:"#FFFFFF",shelf:"#D3E6F4",fg:"#13293D",muted:"#4F6578",awning:"#1D5FA8",awning2:"#FFFFFF",accent:"#C2461A","accent-fg":"#FFFFFF",sun:"#FFC23C",line:"#C3D9EA"},
+   dark:{bg:"#0E1A26",surface:"#16283A",shelf:"#1E354B",fg:"#E8F1F8",muted:"#9BB2C6",awning:"#4A8FDB",awning2:"#1E354B",accent:"#FF8A5B","accent-fg":"#2A0F04",sun:"#FFC23C",line:"#2A4660"}},
+ berry:{name:"توت",emoji:"🍇",light:{bg:"#F7F0FA",surface:"#FFFFFF",shelf:"#EBDDF3",fg:"#2B1736",muted:"#6E5A7A",awning:"#A3165F",awning2:"#FFFFFF",accent:"#6A2FB0","accent-fg":"#FFFFFF",sun:"#FFB74D",line:"#E0CDEA"},
+   dark:{bg:"#1E1224",surface:"#2A1A33",shelf:"#3A2546",fg:"#F6ECFA",muted:"#BCA6C9",awning:"#E04A92",awning2:"#3A2546",accent:"#B98CFF","accent-fg":"#1E1224",sun:"#FFB74D",line:"#46304F"}},
+ olive:{name:"زيتون",emoji:"🫒",light:{bg:"#F6F0E1",surface:"#FFFCF4",shelf:"#EADFC4",fg:"#2E2A1F",muted:"#6B624E",awning:"#2F6B3A",awning2:"#F6F0E1",accent:"#A23E1E","accent-fg":"#FFFFFF",sun:"#E9B740",line:"#DDD0B0"},
+   dark:{bg:"#1A1913",surface:"#24231B",shelf:"#322F24",fg:"#F3EEDF",muted:"#B4AB93",awning:"#5FA36B",awning2:"#322F24",accent:"#E07A50","accent-fg":"#1A0E07",sun:"#E9B740",line:"#3D3A2C"}},
+ sunset:{name:"غروب",emoji:"🌅",light:{bg:"#FFF1E8",surface:"#FFFFFF",shelf:"#FFE0CC",fg:"#3A1F14",muted:"#7A5A4C",awning:"#D2461F",awning2:"#FFC93C",accent:"#A82B5E","accent-fg":"#FFFFFF",sun:"#FFC93C",line:"#F3D3C0"},
+   dark:{bg:"#23140F",surface:"#301D16",shelf:"#43291F",fg:"#FFF0E8",muted:"#CBA898",awning:"#E2552A",awning2:"#43291F",accent:"#FF6FA3","accent-fg":"#2A0A16",sun:"#FFC93C",line:"#4D3127"}}
+};
+window.applyTheme=function(id){
+  var T=window.THEMES, t=T[id]?id:"classic", r=document.documentElement, dark=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches;
+  Object.keys(T.classic.light).forEach(function(k){ r.style.removeProperty("--"+k); });
+  r.style.removeProperty("--display"); r.style.removeProperty("--r");
+  if(t!=="classic"){ var p=T[t][dark?"dark":"light"]; Object.keys(p).forEach(function(k){ r.style.setProperty("--"+k,p[k]); });
+    if(T[t].font) r.style.setProperty("--display",'"'+T[t].font+'","Lalezar",system-ui,sans-serif');
+    if(t==="kids") r.style.setProperty("--r","24px"); }
+  r.setAttribute("data-palette",t); window.CUR_THEME=t;
+  var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute("content",T[t][dark?"dark":"light"].awning);
+  try{ localStorage.setItem("dukkan-theme",t); }catch(e){}
+};
+try{ applyTheme(localStorage.getItem("dukkan-theme")||"classic"); }catch(e){ applyTheme("classic"); }
+if(window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change",function(){ applyTheme(window.CUR_THEME); });
+</script>
 <script>window.DUKKAN_HOSTED = true;</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
@@ -868,6 +915,12 @@ function renderSettings(){
         <button class="ghost" data-act="ntfycopy">انسخ اسم القناة</button> <button class="ghost" data-act="ntfytest">جرّب</button> <button class="ghost" data-act="ntfyoff">وقّف</button>`
       :`<div class="muted" style="font-size:.88rem">الموبايل بيوقف التطبيق لما يكون مسكّر، فإشعار الطلبات ما بيوصل. فعّل هاد عشان يوصلك إشعار لكل طلبية جديدة عن طريق تطبيق ntfy المجاني.</div>
         <button class="primary" data-act="ntfyon">فعّل إشعار الموبايل</button>`}</div></div>
+    <h2>ألوان الدكان</h2>
+    <div class="panel"><div class="muted" style="font-size:.9rem">اختار ثيم، وبيتغير شكل الدكان عند كل الزباين.</div>
+      <div class="themes">${Object.entries(THEMES).map(([id,t])=>{const p=t.light;return `<button data-pal="${id}" class="${(s.theme||"classic")===id?"on":""}" aria-pressed="${(s.theme||"classic")===id}">
+        <span class="sw" style="background:repeating-linear-gradient(90deg,${p.awning} 0 14px,${p.awning2} 14px 28px)"></span>
+        <span class="pv" style="background:${p.bg}"><i style="background:${p.accent}"></i><i style="background:${p.sun}"></i><i style="background:${p.shelf}"></i></span>
+        <span class="nm" style="background:${p.bg};color:${p.fg}">${t.emoji} ${t.name}</span></button>`;}).join("")}</div></div>
     <form class="panel" id="sform">
       <label for="swa">رقم واتساب عبود<input id="swa" dir="ltr" inputmode="tel" value="${esc(s.whatsapp)}" placeholder="970599123456"></label>
       <div class="muted" style="font-size:.85rem">بالصيغة الدولية بدون + (مثلا 970599123456). عليه بتوصل الطلبات وكبسة "تواصل مع عبود".</div>
@@ -1070,7 +1123,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-10.3";
+const APP_VERSION="2026-12-12.1";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1184,6 +1237,7 @@ document.addEventListener("click", async ev=>{
     if(d.delimg!==undefined){ readProductForm(); S.editing.images.splice(+d.delimg,1); return renderStock(); }
     if(d.status){ const [id,st]=d.status.split(":"); const o=S.orders.find(x=>x.id===id), wasOut=takenOut(o); t.disabled=true; await soon(store.setStatus({...o},st)); render(); return toast({new:"رجع جديد",out:"طلع للتوصيل وانخصم من المخزون",done:"وصل ✅",cancel:"انلغى الطلب"}[st]+(wasOut&&!OUT_STATES.includes(st)?" ورجعت الكمية للمخزون":"")); }
     if(d.endoffer){ const p=S.products.find(x=>x.id===d.endoffer); const {id,...rest}=p; await store.saveProduct({id,...rest,offer:null}); return toast("وقّفنا العرض"); }
+    if(d.pal){ if(!THEMES[d.pal]) return; applyTheme(d.pal); await store.saveSettings({...S.settings,theme:d.pal}); render(); return toast("تغيّرت ألوان الدكان "+THEMES[d.pal].emoji); }
     if(d.delcat!==undefined){ const s={...S.settings,categories:S.settings.categories.filter((_,i)=>i!==+d.delcat)}; return store.saveSettings(s); }
     if(d.askdelexp!==undefined){ S.confirmExp=+d.askdelexp; return render(); }
     if(d.delexp!==undefined){ const fi=finance(), list=(fi.expenses||[]).slice(); list.splice(+d.delexp,1); S.confirmExp=null; t.disabled=true; await store.saveFinance({...fi,expenses:list}); render(); return toast("انحذف المصروف"); }
@@ -1318,7 +1372,7 @@ function arabicError(err){
 }
 
 function start(){
-store.watchSettings(s => { S.settingsLoaded=true; S.settingsMissing=!s; if(s) S.settings=s; else if(S.user&&S.user.admin) store.saveSettings(DEFAULT_SETTINGS).catch(()=>{}); render(); });
+store.watchSettings(s => { S.settingsLoaded=true; S.settingsMissing=!s; if(s){ S.settings=s; if((s.theme||"classic")!==window.CUR_THEME) applyTheme(s.theme||"classic"); } else if(S.user&&S.user.admin) store.saveSettings(DEFAULT_SETTINGS).catch(()=>{}); render(); });
 store.watchReviews(list => { S.reviews=list; render(); });
 setTimeout(()=>{ maybeWelcome(); setupPush(); }, 2500);
 store.watchProducts(list => { S.products=list.sort((a,b)=>a.name.localeCompare(b.name,"ar")); S.productsLoaded=true; checkNewProducts(); syncSold(); render(); setTimeout(maybeWelcome,1200); });
