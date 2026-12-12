@@ -253,10 +253,11 @@ input[type=number],input[type=tel]{direction:ltr;text-align:right}
 :root[data-palette="kids"] .logo b{font-weight:700;font-size:1.5rem;white-space:nowrap}
 @media (max-width:420px){:root[data-palette="kids"] .logo b{font-size:1.25rem}}
 :root[data-palette="kids"] h2{font-weight:700}
-:root[data-palette="kids"] .carticon{display:inline-block;width:1.7em;height:1.55em;font-size:inherit;color:transparent;overflow:hidden;vertical-align:middle;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 40'%3E%3Cpath d='M3 7h6l2.5 5' fill='none' stroke='%232D2250' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M10 12h29a2 2 0 0 1 2 2.4l-2.6 11.2a3 3 0 0 1-2.9 2.4H16a3 3 0 0 1-2.9-2.3z' fill='%23FFD84D' stroke='%232D2250' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M14 17h25' stroke='%23FF7EB3' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='21' cy='21.5' r='1.7' fill='%232D2250'/%3E%3Ccircle cx='31' cy='21.5' r='1.7' fill='%232D2250'/%3E%3Cpath d='M23.5 24.2q2.5 2.2 5 0' fill='none' stroke='%232D2250' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='18' cy='34' r='3.6' fill='%234FC3F7' stroke='%232D2250' stroke-width='2.4'/%3E%3Ccircle cx='34' cy='34' r='3.6' fill='%237EE0A8' stroke='%232D2250' stroke-width='2.4'/%3E%3Cpath d='M36 3.5l1.1 2.3 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z' fill='%23FF7EB3'/%3E%3C/svg%3E") center/contain no-repeat;animation:cartwiggle 2.8s ease-in-out infinite}
-:root[data-palette="kids"] #cartBtn .carticon{width:1.75em;height:1.75em;border-radius:50%;background-color:#FFF6E5;background-size:80%}
+.carticon{display:inline-grid;place-items:center;width:1.6em;height:1.6em;vertical-align:middle;animation:cartwiggle 2.8s ease-in-out infinite}
+.carticon svg{width:100%;height:100%;display:block}
+#cartBtn .carticon{width:1.8em;height:1.8em;border-radius:50%;background:var(--bg);padding:.18em}
+@media (prefers-reduced-motion:reduce){.carticon{animation:none}}
 @keyframes cartwiggle{0%,82%,100%{transform:rotate(0)}86%{transform:rotate(-10deg)}90%{transform:rotate(8deg)}94%{transform:rotate(-4deg)}}
-@media (prefers-reduced-motion:reduce){:root[data-palette="kids"] .carticon{animation:none}}
 </style>
 
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
@@ -305,7 +306,7 @@ if(window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListene
     <span id="who" class="chip admin" hidden></span>
     <button id="install" class="iconbtn" hidden title="نزّل التطبيق" aria-label="نزّل التطبيق">📲</button>
     <button id="adminBtn" class="iconbtn" title="دخول صاحب الدكان" aria-label="دخول صاحب الدكان">👑</button>
-    <button id="cartBtn" class="cartbtn"><span class="carticon" aria-hidden="true">🛒</span><span class="t">السلة</span><span id="cartCount" class="badge">0</span></button>
+    <button id="cartBtn" class="cartbtn"><span class="carticon" aria-hidden="true"><svg viewBox="0 0 44 40"><path d="M3 7h6l2.5 5" fill="none" stroke="var(--fg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 12h29a2 2 0 0 1 2 2.4l-2.6 11.2a3 3 0 0 1-2.9 2.4H16a3 3 0 0 1-2.9-2.3z" fill="var(--sun)" stroke="var(--fg)" stroke-width="2.6" stroke-linejoin="round"/><path d="M14 17h25" stroke="var(--awning)" stroke-width="2.6" stroke-linecap="round"/><circle cx="21" cy="21.5" r="1.7" fill="#2D2250"/><circle cx="31" cy="21.5" r="1.7" fill="#2D2250"/><path d="M23.5 24.2q2.5 2.2 5 0" fill="none" stroke="#2D2250" stroke-width="1.8" stroke-linecap="round"/><circle cx="18" cy="34" r="3.6" fill="var(--accent)" stroke="var(--fg)" stroke-width="2.4"/><circle cx="34" cy="34" r="3.6" fill="var(--awning)" stroke="var(--fg)" stroke-width="2.4"/><path d="M36 3.5l1.1 2.3 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z" fill="var(--awning)"/></svg></span><span class="t">السلة</span><span id="cartCount" class="badge">0</span></button>
   </div>
   <div class="wrap"><nav class="tabs" id="tabs" hidden></nav></div>
 </header>
@@ -930,12 +931,12 @@ function renderSettings(){
       <div class="muted" style="font-size:.85rem">بالصيغة الدولية بدون + (مثلا 970599123456). عليه بتوصل الطلبات وكبسة "تواصل مع عبود".</div>
       <button class="primary" type="submit">احفظ الرقم</button>
     </form>
-    <h2>إشعارات الزبائن الفورية</h2>
+    ${finance().pushKey&&!S.showPushKey?"":`    <h2>إشعارات الزبائن الفورية</h2>
     <form class="panel" id="pkform">
       <div class="muted" style="font-size:.9rem">${finance().pushKey?"✅ مفعّلة: لما تضيف صنف أو عرض، الإشعار بيوصل للزبائن خلال دقيقة تقريبا.":"بدون المفتاح، إشعار الأصناف الجديدة والعروض بيتأخر (أحيانا ساعات). حط مفتاح GitHub هون عشان يوصل خلال دقيقة."}</div>
       <label for="pkey">مفتاح GitHub<input id="pkey" type="password" dir="ltr" autocomplete="off" placeholder="${finance().pushKey?"•••••••• (محفوظ)":"github_pat_..."}"></label>
       <button class="primary" type="submit">احفظ المفتاح</button>
-    </form>
+    </form>`}
     <h2>رأس المال</h2>
     <form class="panel" id="capform">
       <label for="cap">رأس مال الدكان (₪)<input id="cap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(finance().capital??"")}" placeholder="مثلا 500"></label>
@@ -947,7 +948,8 @@ function renderSettings(){
       <div class="addrow"><input id="ncat" placeholder="نوع جديد، مثلا: معلبات"><button class="cartbtn" data-act="addcat">أضف</button></div></div>
     <h2>التصنيفات</h2>
     <div class="panel"><div class="listedit">${s.tags.map((t,i)=>`<div class="li"><span>${esc(t.emoji)} ${esc(t.name)}</span><button data-deltag="${i}" aria-label="احذف">حذف</button></div>`).join("")}</div>
-      <div class="addrow"><input id="ntage" class="small" placeholder="🥗" aria-label="رمز"><input id="ntag" placeholder="تصنيف جديد، مثلا: نباتي"><button class="cartbtn" data-act="addtag">أضف</button></div></div>`;
+      <div class="addrow"><input id="ntage" class="small" placeholder="🥗" aria-label="رمز"><input id="ntag" placeholder="تصنيف جديد، مثلا: نباتي"><button class="cartbtn" data-act="addtag">أضف</button></div></div>
+    ${finance().pushKey&&!S.showPushKey?`<div class="muted" style="font-size:.8rem;text-align:center;margin-top:18px">✅ إشعارات الزبائن الفورية مفعّلة · <button class="linkbtn" data-act="showpushkey">غيّر المفتاح</button></div>`:""}`;
 }
 
 /* ----- sheets ----- */
@@ -962,7 +964,7 @@ function renderSheet(){
       <div class="total"><span>${offerOn(p)?esc(p.offer.label||"عرض"):"السعر"}</span><span>${money(priceOf(p))}${offerOn(p)?` <s class="muted" style="font-weight:400">${money(p.price)}</s>`:""}</span></div>
       ${S.user.admin?`<div class="muted" style="margin-bottom:8px">المخزون الحالي: <b>${num(p.stock||0)}</b> حبة · تكلفة الحبة ${money(unitCost(p.id))}</div>${purchasesHTML(p.id)}<button class="primary" data-edit="${p.id}" style="margin-top:10px">تعديل الصنف / إضافة مخزون</button>`:inStock(p)?`${bestIds().includes(p.id)?`<p class="low" style="color:var(--accent)">⭐ الأكثر طلبا</p>`:""}${lowStock(p)?`<p class="low">قارب على الانتهاء، الحق حالك</p>`:""}<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}${reviewsHTML(p)}`;
   } else if(sh.kind==="cart"){ const lines=cartLines();
-    h=`<div class="row"><h2>السلة <span class="carticon" aria-hidden="true">🛒</span></h2><button class="ghost" data-act="close">سكّر</button></div>
+    h=`<div class="row"><h2>السلة <span class="carticon" aria-hidden="true"><svg viewBox="0 0 44 40"><path d="M3 7h6l2.5 5" fill="none" stroke="var(--fg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 12h29a2 2 0 0 1 2 2.4l-2.6 11.2a3 3 0 0 1-2.9 2.4H16a3 3 0 0 1-2.9-2.3z" fill="var(--sun)" stroke="var(--fg)" stroke-width="2.6" stroke-linejoin="round"/><path d="M14 17h25" stroke="var(--awning)" stroke-width="2.6" stroke-linecap="round"/><circle cx="21" cy="21.5" r="1.7" fill="#2D2250"/><circle cx="31" cy="21.5" r="1.7" fill="#2D2250"/><path d="M23.5 24.2q2.5 2.2 5 0" fill="none" stroke="#2D2250" stroke-width="1.8" stroke-linecap="round"/><circle cx="18" cy="34" r="3.6" fill="var(--accent)" stroke="var(--fg)" stroke-width="2.4"/><circle cx="34" cy="34" r="3.6" fill="var(--awning)" stroke="var(--fg)" stroke-width="2.4"/><path d="M36 3.5l1.1 2.3 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z" fill="var(--awning)"/></svg></span></h2><button class="ghost" data-act="close">سكّر</button></div>
       ${lines.length?lines.map(l=>`<div class="line"><span class="thumb">${pic(l)}</span><div class="nm"><b>${esc(l.name)}</b><div class="muted">${money(l.unit)}</div></div>
         <div class="qty"><button data-dec="${l.id}" aria-label="أنقص">−</button><b style="min-width:20px;text-align:center">${num(l.qty)}</b><button data-inc="${l.id}" aria-label="زيد">+</button></div></div>`).join("")
         +`<div class="total"><span>المجموع</span><span>${money(cartTotal())}</span></div><button class="primary" data-act="checkout">كمّل الطلب</button>`
@@ -1127,7 +1129,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-12.2";
+const APP_VERSION="2026-12-12.4";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1247,6 +1249,7 @@ document.addEventListener("click", async ev=>{
     if(d.delexp!==undefined){ const fi=finance(), list=(fi.expenses||[]).slice(); list.splice(+d.delexp,1); S.confirmExp=null; t.disabled=true; await store.saveFinance({...fi,expenses:list}); render(); return toast("انحذف المصروف"); }
     if(d.deltag!==undefined){ const s={...S.settings,tags:S.settings.tags.filter((_,i)=>i!==+d.deltag)}; return store.saveSettings(s); }
     switch(d.act){
+      case "showpushkey": S.showPushKey=true; renderSettings(); return setTimeout(()=>{ const k=$("#pkey"); if(k){ k.scrollIntoView({block:"center"}); k.focus(); } },50);
       case "askcount": S.confirmCount=true; return refreshCountBar();
       case "nocount": S.confirmCount=false; return refreshCountBar();
       case "countclear": S.count={}; S.confirmCount=false; return render();
@@ -1347,7 +1350,7 @@ document.addEventListener("submit", async ev=>{
       btn.disabled=true; await store.saveReview({pid:S.sheet.id,uid:S.user.uid,name:(dr.name.trim()||"زبون").slice(0,40),stars:dr.stars,text:dr.text.trim().slice(0,500)});
       document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); S.sheet.rvOpen=false; renderSheet(); return toast("شكرا على تقييمك ⭐"); }
     if(f.id==="pkform"){ const v=$("#pkey").value.trim(); if(v && !/^(github_pat_|ghp_)/.test(v)) return toast("هاد مش مفتاح GitHub. لازم يبلش بـ github_pat_");
-      btn.disabled=true; await store.saveFinance({...finance(),pushKey:v}); btn.disabled=false; render(); if(!v) return toast("انشال المفتاح");
+      btn.disabled=true; await store.saveFinance({...finance(),pushKey:v}); btn.disabled=false; S.showPushKey=false; render(); if(!v) return toast("انشال المفتاح");
       const r=await pingPush(true); return toast(r===true?"انحفظ ✅ والمفتاح شغال":"انحفظ، بس GitHub رفض المفتاح: "+r); }
     if(f.id==="expform"){ const desc=$("#exd").value.trim(), amount=+$("#exa").value; if(!desc) return toast("اكتب شو المصروف"); if(!(amount>0)) return toast("اكتب المبلغ");
       btn.disabled=true; const fi=finance(); await store.saveFinance({...fi,expenses:[...(fi.expenses||[]),{desc,amount,date:$("#ext").value||todayStr()}]}); btn.disabled=false; render(); return toast("انضاف المصروف"); }
