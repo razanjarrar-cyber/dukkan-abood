@@ -253,6 +253,10 @@ input[type=number],input[type=tel]{direction:ltr;text-align:right}
 :root[data-palette="kids"] .logo b{font-weight:700;font-size:1.5rem;white-space:nowrap}
 @media (max-width:420px){:root[data-palette="kids"] .logo b{font-size:1.25rem}}
 :root[data-palette="kids"] h2{font-weight:700}
+:root[data-palette="kids"] .carticon{display:inline-block;width:1.7em;height:1.55em;font-size:inherit;color:transparent;overflow:hidden;vertical-align:middle;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 40'%3E%3Cpath d='M3 7h6l2.5 5' fill='none' stroke='%232D2250' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M10 12h29a2 2 0 0 1 2 2.4l-2.6 11.2a3 3 0 0 1-2.9 2.4H16a3 3 0 0 1-2.9-2.3z' fill='%23FFD84D' stroke='%232D2250' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M14 17h25' stroke='%23FF7EB3' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='21' cy='21.5' r='1.7' fill='%232D2250'/%3E%3Ccircle cx='31' cy='21.5' r='1.7' fill='%232D2250'/%3E%3Cpath d='M23.5 24.2q2.5 2.2 5 0' fill='none' stroke='%232D2250' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='18' cy='34' r='3.6' fill='%234FC3F7' stroke='%232D2250' stroke-width='2.4'/%3E%3Ccircle cx='34' cy='34' r='3.6' fill='%237EE0A8' stroke='%232D2250' stroke-width='2.4'/%3E%3Cpath d='M36 3.5l1.1 2.3 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z' fill='%23FF7EB3'/%3E%3C/svg%3E") center/contain no-repeat;animation:cartwiggle 2.8s ease-in-out infinite}
+:root[data-palette="kids"] #cartBtn .carticon{width:1.75em;height:1.75em;border-radius:50%;background-color:#FFF6E5;background-size:80%}
+@keyframes cartwiggle{0%,82%,100%{transform:rotate(0)}86%{transform:rotate(-10deg)}90%{transform:rotate(8deg)}94%{transform:rotate(-4deg)}}
+@media (prefers-reduced-motion:reduce){:root[data-palette="kids"] .carticon{animation:none}}
 </style>
 
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
@@ -301,7 +305,7 @@ if(window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListene
     <span id="who" class="chip admin" hidden></span>
     <button id="install" class="iconbtn" hidden title="نزّل التطبيق" aria-label="نزّل التطبيق">📲</button>
     <button id="adminBtn" class="iconbtn" title="دخول صاحب الدكان" aria-label="دخول صاحب الدكان">👑</button>
-    <button id="cartBtn" class="cartbtn"><span aria-hidden="true">🛒</span><span class="t">السلة</span><span id="cartCount" class="badge">0</span></button>
+    <button id="cartBtn" class="cartbtn"><span class="carticon" aria-hidden="true">🛒</span><span class="t">السلة</span><span id="cartCount" class="badge">0</span></button>
   </div>
   <div class="wrap"><nav class="tabs" id="tabs" hidden></nav></div>
 </header>
@@ -958,7 +962,7 @@ function renderSheet(){
       <div class="total"><span>${offerOn(p)?esc(p.offer.label||"عرض"):"السعر"}</span><span>${money(priceOf(p))}${offerOn(p)?` <s class="muted" style="font-weight:400">${money(p.price)}</s>`:""}</span></div>
       ${S.user.admin?`<div class="muted" style="margin-bottom:8px">المخزون الحالي: <b>${num(p.stock||0)}</b> حبة · تكلفة الحبة ${money(unitCost(p.id))}</div>${purchasesHTML(p.id)}<button class="primary" data-edit="${p.id}" style="margin-top:10px">تعديل الصنف / إضافة مخزون</button>`:inStock(p)?`${bestIds().includes(p.id)?`<p class="low" style="color:var(--accent)">⭐ الأكثر طلبا</p>`:""}${lowStock(p)?`<p class="low">قارب على الانتهاء، الحق حالك</p>`:""}<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}${reviewsHTML(p)}`;
   } else if(sh.kind==="cart"){ const lines=cartLines();
-    h=`<div class="row"><h2>السلة 🛒</h2><button class="ghost" data-act="close">سكّر</button></div>
+    h=`<div class="row"><h2>السلة <span class="carticon" aria-hidden="true">🛒</span></h2><button class="ghost" data-act="close">سكّر</button></div>
       ${lines.length?lines.map(l=>`<div class="line"><span class="thumb">${pic(l)}</span><div class="nm"><b>${esc(l.name)}</b><div class="muted">${money(l.unit)}</div></div>
         <div class="qty"><button data-dec="${l.id}" aria-label="أنقص">−</button><b style="min-width:20px;text-align:center">${num(l.qty)}</b><button data-inc="${l.id}" aria-label="زيد">+</button></div></div>`).join("")
         +`<div class="total"><span>المجموع</span><span>${money(cartTotal())}</span></div><button class="primary" data-act="checkout">كمّل الطلب</button>`
@@ -1123,7 +1127,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-12.1";
+const APP_VERSION="2026-12-12.2";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
