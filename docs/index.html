@@ -930,12 +930,12 @@ function renderSettings(){
       <div class="muted" style="font-size:.85rem">بالصيغة الدولية بدون + (مثلا 970599123456). عليه بتوصل الطلبات وكبسة "تواصل مع عبود".</div>
       <button class="primary" type="submit">احفظ الرقم</button>
     </form>
-    <h2>إشعارات الزبائن الفورية</h2>
+    ${finance().pushKey&&!S.showPushKey?"":`    <h2>إشعارات الزبائن الفورية</h2>
     <form class="panel" id="pkform">
       <div class="muted" style="font-size:.9rem">${finance().pushKey?"✅ مفعّلة: لما تضيف صنف أو عرض، الإشعار بيوصل للزبائن خلال دقيقة تقريبا.":"بدون المفتاح، إشعار الأصناف الجديدة والعروض بيتأخر (أحيانا ساعات). حط مفتاح GitHub هون عشان يوصل خلال دقيقة."}</div>
       <label for="pkey">مفتاح GitHub<input id="pkey" type="password" dir="ltr" autocomplete="off" placeholder="${finance().pushKey?"•••••••• (محفوظ)":"github_pat_..."}"></label>
       <button class="primary" type="submit">احفظ المفتاح</button>
-    </form>
+    </form>`}
     <h2>رأس المال</h2>
     <form class="panel" id="capform">
       <label for="cap">رأس مال الدكان (₪)<input id="cap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(finance().capital??"")}" placeholder="مثلا 500"></label>
@@ -947,7 +947,8 @@ function renderSettings(){
       <div class="addrow"><input id="ncat" placeholder="نوع جديد، مثلا: معلبات"><button class="cartbtn" data-act="addcat">أضف</button></div></div>
     <h2>التصنيفات</h2>
     <div class="panel"><div class="listedit">${s.tags.map((t,i)=>`<div class="li"><span>${esc(t.emoji)} ${esc(t.name)}</span><button data-deltag="${i}" aria-label="احذف">حذف</button></div>`).join("")}</div>
-      <div class="addrow"><input id="ntage" class="small" placeholder="🥗" aria-label="رمز"><input id="ntag" placeholder="تصنيف جديد، مثلا: نباتي"><button class="cartbtn" data-act="addtag">أضف</button></div></div>`;
+      <div class="addrow"><input id="ntage" class="small" placeholder="🥗" aria-label="رمز"><input id="ntag" placeholder="تصنيف جديد، مثلا: نباتي"><button class="cartbtn" data-act="addtag">أضف</button></div></div>
+    ${finance().pushKey&&!S.showPushKey?`<div class="muted" style="font-size:.8rem;text-align:center;margin-top:18px">✅ إشعارات الزبائن الفورية مفعّلة · <button class="linkbtn" data-act="showpushkey">غيّر المفتاح</button></div>`:""}`;
 }
 
 /* ----- sheets ----- */
@@ -1127,7 +1128,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-12.2";
+const APP_VERSION="2026-12-12.3";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
@@ -1247,6 +1248,7 @@ document.addEventListener("click", async ev=>{
     if(d.delexp!==undefined){ const fi=finance(), list=(fi.expenses||[]).slice(); list.splice(+d.delexp,1); S.confirmExp=null; t.disabled=true; await store.saveFinance({...fi,expenses:list}); render(); return toast("انحذف المصروف"); }
     if(d.deltag!==undefined){ const s={...S.settings,tags:S.settings.tags.filter((_,i)=>i!==+d.deltag)}; return store.saveSettings(s); }
     switch(d.act){
+      case "showpushkey": S.showPushKey=true; renderSettings(); return setTimeout(()=>{ const k=$("#pkey"); if(k){ k.scrollIntoView({block:"center"}); k.focus(); } },50);
       case "askcount": S.confirmCount=true; return refreshCountBar();
       case "nocount": S.confirmCount=false; return refreshCountBar();
       case "countclear": S.count={}; S.confirmCount=false; return render();
@@ -1347,7 +1349,7 @@ document.addEventListener("submit", async ev=>{
       btn.disabled=true; await store.saveReview({pid:S.sheet.id,uid:S.user.uid,name:(dr.name.trim()||"زبون").slice(0,40),stars:dr.stars,text:dr.text.trim().slice(0,500)});
       document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); S.sheet.rvOpen=false; renderSheet(); return toast("شكرا على تقييمك ⭐"); }
     if(f.id==="pkform"){ const v=$("#pkey").value.trim(); if(v && !/^(github_pat_|ghp_)/.test(v)) return toast("هاد مش مفتاح GitHub. لازم يبلش بـ github_pat_");
-      btn.disabled=true; await store.saveFinance({...finance(),pushKey:v}); btn.disabled=false; render(); if(!v) return toast("انشال المفتاح");
+      btn.disabled=true; await store.saveFinance({...finance(),pushKey:v}); btn.disabled=false; S.showPushKey=false; render(); if(!v) return toast("انشال المفتاح");
       const r=await pingPush(true); return toast(r===true?"انحفظ ✅ والمفتاح شغال":"انحفظ، بس GitHub رفض المفتاح: "+r); }
     if(f.id==="expform"){ const desc=$("#exd").value.trim(), amount=+$("#exa").value; if(!desc) return toast("اكتب شو المصروف"); if(!(amount>0)) return toast("اكتب المبلغ");
       btn.disabled=true; const fi=finance(); await store.saveFinance({...fi,expenses:[...(fi.expenses||[]),{desc,amount,date:$("#ext").value||todayStr()}]}); btn.disabled=false; render(); return toast("انضاف المصروف"); }
