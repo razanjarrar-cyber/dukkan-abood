@@ -738,7 +738,7 @@ function countDiffHTML(p){ const c=S.count[p.id]; if(c===undefined||c==="") retu
 function renderInventory(){
   S.count=S.count||{};
   const sold=qtyBy("done"), out=qtyBy("out");
-  const rows=S.products.map(p=>{ const list=(S.costs[p.id]||{}).purchases||[]; return {p, bought:list.reduce((a,x)=>a+(+x.units||0)*(+x.packs||1),0), sold:sold[p.id]||0, out:out[p.id]||0, stock:p.stock||0, cost:unitCost(p.id)}; });
+  const rows=S.products.map(p=>{ const list=(S.costs[p.id]||{}).purchases||[]; return {p, bought:list.reduce((a,x)=>a+(+x.units||0)*(+x.packs||1),0), sold:sold[p.id]||0, out:out[p.id]||0, stock:p.stock||0, cost:unitCost(p.id)}; }).sort((a,b)=>(a.stock<=0)-(b.stock<=0));
   const pcs=rows.reduce((a,r)=>a+r.stock,0), vCost=rows.reduce((a,r)=>a+r.stock*r.cost,0), vSale=rows.reduce((a,r)=>a+r.stock*priceOf(r.p),0);
   const changed=rows.filter(r=>S.count[r.p.id]!==undefined&&S.count[r.p.id]!==""&&+S.count[r.p.id]!==r.stock);
   $("#view").innerHTML=`<h2>الجرد والمخزون</h2>
@@ -1129,7 +1129,7 @@ function checkNewOrders(list, first){
   try{ n ? navigator.setAppBadge && navigator.setAppBadge(n) : navigator.clearAppBadge && navigator.clearAppBadge(); }catch(e){}
 }
 
-const APP_VERSION="2026-12-12.4";
+const APP_VERSION="2026-12-14.1";
 function listenErr(what,e){ const m="ما قدرنا نقرأ "+what+": "+arabicError(e)+" ("+((e&&e.code)||"?")+")"; toast(m); console.error(m,e); }
 
 /* ---------------- new products for buyers ---------------- */
