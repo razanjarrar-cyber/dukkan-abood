@@ -7,7 +7,7 @@ admin.initializeApp({ projectId: "dukkan-abood" });
 const db = admin.firestore(), fcm = admin.messaging();
 const dry = process.argv.includes("--dry");
 const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // Palestine time, close enough for offer end dates
-const offerOn = p => p.offer && +p.offer.price > 0 && (!p.offer.until || p.offer.until >= today);
+const offerOn = p => p.offer && (p.offer.free || +p.offer.price > 0) && (!p.offer.until || p.offer.until >= today);
 const money = n => (Math.round(+n * 100) / 100) + " ₪";
 
 async function send(tokens, data) {
@@ -51,7 +51,7 @@ async function send(tokens, data) {
     body: fresh.length === 1 ? (fresh[0].desc || "تعال شوفه بالدكان").slice(0, 120) : fresh.map(p => p.name).join("، ").slice(0, 160) });
   if (offers.length) msgs.push({ tag: "offers",
     title: offers.length === 1 ? `🔥 عرض بدكان عبود: ${offers[0].name}` : `🔥 ${offers.length} عروض جديدة بدكان عبود`,
-    body: offers.map(p => `${p.name}: ${money(p.offer.price)} بدل ${money(p.price)}`).join("، ").slice(0, 160) });
+    body: offers.map(p => p.offer.free ? `${p.name}: حبة مجاناً مع أي طلب` : `${p.name}: ${money(p.offer.price)} بدل ${money(p.price)}`).join("، ").slice(0, 160) });
   if (back.length) msgs.push({ tag: "back-in-stock",
     title: back.length === 1 ? `🔄 رجع لدكان عبود: ${back[0].name}` : `🔄 رجعوا لدكان عبود: ${back.length} أصناف`,
     body: back.length === 1 ? "رجع متوفر، الحق حالك قبل ما يخلص" : back.map(p => p.name).join("، ").slice(0, 160) });
