@@ -701,6 +701,31 @@ function renderStock(){
         ${e.id?(e.confirmDel?`<button type="button" class="danger" data-act="del-yes">أكيد، احذفه</button>`:`<button type="button" class="danger" data-act="del">احذف الصنف</button>`):""}</div>
     </form>`;
 }
+// Per-item summary for the admin: pieces sold and left, and whether the item has paid back what was spent on it.
+// Pieces that never had a purchase recorded (stock typed by hand) are valued at the current unit cost.
+function itemSummary(p){
+  const c=S.costs[p.id]||{}, list=c.purchases||[], stock=p.stock||0, t={sold:0,sales:0,soldCost:0,out:0,outSales:0};
+  S.orders.forEach(o=>{ if(o.status!=="done"&&o.status!=="out") return; (o.items||[]).forEach(i=>{ if(i.id!==p.id) return; const q=+i.qty||0, v=(+i.price||0)*q;
+    if(o.status==="done"){ t.sold+=q; t.sales+=v; t.soldCost+=(+i.unitCost||0)*q; } else { t.out+=q; t.outSales+=v; } }); });
+  const bought=list.reduce((a,x)=>a+(+x.units||0)*(+x.packs||1),0), known=t.sold+t.out+stock;
+  const unrecorded=Math.max(0,known-bought), lost=Math.max(0,bought-known), spent=purchSpent(list)+unrecorded*unitCost(p.id);
+  const net=r2(t.sales-spent), need=r2(spent-t.sales-t.outSales);
+  return {...t,stock,unrecorded,lost,spent,net,need,noCost:unrecorded>0&&!unitCost(p.id),
+    breakEven:stock>0&&need>0?Math.ceil(r2(need/stock*100))/100:0, ifSold:r2(t.sales+t.outSales+stock*priceOf(p)-spent)};
+}
+function itemSummaryHTML(p){
+  const m=itemSummary(p), pr=r2(m.sales-m.soldCost), col=n=>n<0?"color:var(--bad)":"color:var(--ok)", pl=n=>n<0?`خسارة ${money(-n)}`:n>0?`ربح ${money(n)}`:"لا ربح ولا خسارة";
+  const box=(v,l,st="")=>`<div class="stat" style="background:var(--bg)"><b style="${st}">${v}</b>${l}</div>`;
+  return `<div id="itemsum" style="margin:12px 0"><b style="font-size:.95rem">ملخص الصنف حتى الآن</b>
+    <div class="stats" style="margin:6px 0">${box(num(m.sold),"حبة انباعت")}${box(num(m.stock),"حبة ضايلة")}
+      ${m.noCost?"":box(money(m.spent),"دفعت ثمنه")+box(money(m.sales),"رجع من البيع")+box(money(pr),"ربح الحبات اللي انباعت",col(pr))+box(money(Math.abs(m.net)),m.net<0?(m.stock||m.out?"لسا ما رجع من ثمنه":"خسارة الصنف كله"):"ربح فوق ثمنه كله",col(m.net))}</div>
+    ${m.noCost?`<p class="low">ما في تكلفة مسجلة لهالصنف، سجّلها عشان يبين الربح أو الخسارة.</p>`:`
+    ${m.stock>0?`<div class="demo" style="margin:8px 0">💡 ${m.need>0?`عشان ترجّع ثمنه، بيع الباقي بـ <b>${money(m.breakEven)}</b> للحبة أو أكثر.`:`${m.net<0?"مع اللي بالتوصيل بيرجع ثمنه كله":"ثمنه رجع كله"}، وأي سعر بتبيع فيه الباقي هو ربح.`}
+      <br>إذا انباع الباقي بالسعر الحالي (${money(priceOf(p))}): <b style="${col(m.ifSold)}">${pl(m.ifSold)}</b> بالنهاية.</div>`:""}`}
+    ${m.out?`<div class="muted" style="font-size:.85rem">🛵 ${num(m.out)} حبة بالتوصيل، مش محسوبة مع اللي انباع ولا الضايل${m.noCost||!m.stock?"":"، بس حسبت ثمنها بالنصيحة فوق"}.</div>`:""}
+    ${m.lost?`<div class="muted" style="font-size:.85rem">${num(m.lost)} حبة اشتريتها ومش موجودة بالمبيعات ولا بالمخزون (تلف أو نقص جرد)، وثمنها محسوب.</div>`:""}
+    ${m.unrecorded&&!m.noCost?`<div class="muted" style="font-size:.85rem">${num(m.unrecorded)} حبة ما إلها شراء مسجل، حسبت ثمنها بتكلفة الحبة الحالية.</div>`:""}</div>`;
+}
 function purchasesHTML(id){
   const list=((S.costs[id]||{}).purchases||[]);
   if(!list.length) return `<div class="muted" style="font-size:.9rem">ما في مشتريات مسجلة لهالصنف لسا.</div>`;
@@ -974,7 +999,7 @@ function renderSheet(){
       ${(p.tags||[]).length?`<div class="tags" style="margin-top:8px">${p.tags.map(t=>`<span class="tag">${esc(tagEmoji(t))} ${esc(t)}</span>`).join("")}</div>`:""}
       ${p.desc?`<p>${esc(p.desc)}</p>`:""}
       <div class="total"><span>${offerOn(p)?esc(p.offer.label||"عرض"):"السعر"}</span><span>${money(priceOf(p))}${offerOn(p)?` <s class="muted" style="font-weight:400">${money(p.price)}</s>`:""}</span></div>
-      ${S.user.admin?`<div class="muted" style="margin-bottom:8px">المخزون الحالي: <b>${num(p.stock||0)}</b> حبة · تكلفة الحبة ${money(unitCost(p.id))}</div>${purchasesHTML(p.id)}<button class="primary" data-edit="${p.id}" style="margin-top:10px">تعديل الصنف / إضافة مخزون</button>`:inStock(p)?`${bestIds().includes(p.id)?`<p class="low" style="color:var(--accent)">⭐ الأكثر طلبا</p>`:""}${lowStock(p)?`<p class="low">قارب على الانتهاء، الحق حالك</p>`:""}<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}${reviewsHTML(p)}`;
+      ${S.user.admin?`<div class="muted" style="margin-bottom:8px">المخزون الحالي: <b>${num(p.stock||0)}</b> حبة · تكلفة الحبة ${money(unitCost(p.id))}</div>${itemSummaryHTML(p)}${purchasesHTML(p.id)}<button class="primary" data-edit="${p.id}" style="margin-top:10px">تعديل الصنف / إضافة مخزون</button>`:inStock(p)?`${bestIds().includes(p.id)?`<p class="low" style="color:var(--accent)">⭐ الأكثر طلبا</p>`:""}${lowStock(p)?`<p class="low">قارب على الانتهاء، الحق حالك</p>`:""}<button class="primary" data-add="${p.id}" data-close="1">أضف للسلة</button>`:`<p class="out">انتهت الكمية</p>`}${reviewsHTML(p)}`;
   } else if(sh.kind==="cart"){ const lines=cartLines();
     h=`<div class="row"><h2>السلة <span class="carticon" aria-hidden="true"><svg viewBox="0 0 44 40"><path d="M3 7h6l2.5 5" fill="none" stroke="var(--fg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 12h29a2 2 0 0 1 2 2.4l-2.6 11.2a3 3 0 0 1-2.9 2.4H16a3 3 0 0 1-2.9-2.3z" fill="var(--sun)" stroke="var(--fg)" stroke-width="2.6" stroke-linejoin="round"/><path d="M14 17h25" stroke="var(--awning)" stroke-width="2.6" stroke-linecap="round"/><circle cx="21" cy="21.5" r="1.7" fill="#2D2250"/><circle cx="31" cy="21.5" r="1.7" fill="#2D2250"/><path d="M23.5 24.2q2.5 2.2 5 0" fill="none" stroke="#2D2250" stroke-width="1.8" stroke-linecap="round"/><circle cx="18" cy="34" r="3.6" fill="var(--accent)" stroke="var(--fg)" stroke-width="2.4"/><circle cx="34" cy="34" r="3.6" fill="var(--awning)" stroke="var(--fg)" stroke-width="2.4"/><path d="M36 3.5l1.1 2.3 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z" fill="var(--awning)"/></svg></span></h2><button class="ghost" data-act="close">سكّر</button></div>
       ${lines.length?lines.map(l=>`<div class="line"><span class="thumb">${pic(l)}</span><div class="nm"><b>${esc(l.name)}</b><div class="muted">${money(l.unit)}</div></div>
