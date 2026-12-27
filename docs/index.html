@@ -358,6 +358,7 @@ function localStore(){
     async setSold(id,n){ const p=db.products.find(x=>x.id===id); if(p){ p.soldCount=n; save(); emit(); } },
     async saveProduct(p, cost){ const id=p.id||uid(); const {id:_,...data}=p; const i=db.products.findIndex(x=>x.id===id);
       if(i>=0) db.products[i]={id,...data}; else db.products.push({id,...data}); if(cost) db.costs[id]=cost; save(); emit(); return id; },
+    async setActive(id,on){ const p=db.products.find(x=>x.id===id); if(p){ p.active=on; save(); emit(); } },
     async deleteProduct(id){ db.products=db.products.filter(p=>p.id!==id); delete db.costs[id]; save(); emit(); },
     async enablePush(){ return false; },
     watchReviews(f){ subs.r.push(f); f((db.reviews||[]).slice()); },
@@ -409,6 +410,7 @@ function firebaseStore(){
     async setSold(id,n){ await fs.collection("products").doc(id).update({soldCount:n}); },
     async saveProduct(p,cost){ const {id,...data}=p; const ref = id ? fs.collection("products").doc(id) : fs.collection("products").doc();
       const b=fs.batch(); b.set(ref,data); if(cost) b.set(fs.collection("costs").doc(ref.id),cost); await b.commit(); return ref.id; },
+    async setActive(id,on){ await fs.collection("products").doc(id).update({active:on}); },
     async deleteProduct(id){ const b=fs.batch(); b.delete(fs.collection("products").doc(id)); b.delete(fs.collection("costs").doc(id)); await b.commit(); },
     // Push: register this device with FCM (default VAPID key) on our own service worker, and store the token for tools/push-notify.js.
     async enablePush(user){
@@ -548,7 +550,7 @@ function render(){
 const restocked = p => inStock(p) && p.restockedAt && Date.now()-p.restockedAt < 7*864e5;
 function renderShop(){
   const u=S.user, q=S.q.trim();
-  let list=S.products.filter(p=>p.active!==false || u.admin);
+  let list=S.products.filter(p=>p.active!==false);
   if(S.cat) list=list.filter(p=>p.cat===S.cat);
   if(S.tag) list=list.filter(p=>(p.tags||[]).includes(S.tag));
   if(S.offersOnly) list=list.filter(offerOn);
@@ -573,9 +575,9 @@ function renderShop(){
         ${(r=>r.n?`<div class="rating">${starsHTML(r.avg)} <span class="muted">${num(Math.round(r.avg*10)/10)} (${num(r.n)})</span></div>`:"")(ratingOf(p.id))}
         ${(p.tags||[]).length?`<div class="tags">${p.tags.map(t=>`<span class="tag">${esc(tagEmoji(t))} ${esc(t)}</span>`).join("")}</div>`:""}
         <div class="foot">
-          <span class="muted status">${u.admin?`${!inStock(p)?'<span class="soldtag">خلص</span> ':""}المخزون: ${num(p.stock||0)}${p.active===false?" · مخفي":""}`:S.cart[p.id]&&inStock(p)?`بالسلة: ${num(Math.min(S.cart[p.id],p.stock))}`:!inStock(p)?`<span class="out">انتهت الكمية</span>`:lowStock(p)?`<span class="low">قارب على الانتهاء</span>`:""}</span>
+          <span class="muted status">${u.admin?`${!inStock(p)?'<span class="soldtag">خلص</span> ':""}المخزون: ${num(p.stock||0)}`:S.cart[p.id]&&inStock(p)?`بالسلة: ${num(Math.min(S.cart[p.id],p.stock))}`:!inStock(p)?`<span class="out">انتهت الكمية</span>`:lowStock(p)?`<span class="low">قارب على الانتهاء</span>`:""}</span>
           <div class="row"><span class="price">${money(priceOf(p))}${offerOn(p)?` <s>${money(p.price)}</s>`:""}</span>
-          ${u.admin?"":`<button class="add" data-add="${p.id}" aria-label="أضف ${esc(p.name)} للسلة" ${inStock(p)?"":"disabled"}>+</button>`}</div>
+          ${u.admin?hideBtn(p):`<button class="add" data-add="${p.id}" aria-label="أضف ${esc(p.name)} للسلة" ${inStock(p)?"":"disabled"}>+</button>`}</div>
         </div>
       </article>`).join("")}</div>`
     :`<div class="empty"><div class="big">📦</div>${S.products.length?`ما لقينا اشي ${[S.q.trim()&&`باسم "${esc(S.q.trim())}"`,S.cat&&`بنوع ${esc(S.cat)}`,S.tag&&`بتصنيف ${esc(S.tag)}`,S.offersOnly&&"بالعروض",S.newOnly&&"بالجديد"].filter(Boolean).join(" و")}.<br><br><button class="cartbtn" style="display:inline-flex" data-act="clearFilters">اعرض كل الأصناف</button>`:"الرفوف فاضية لسا."}</div>`}`;
@@ -626,22 +628,29 @@ function renderOrders(){
 function blankProduct(){ return {name:"",desc:"",emoji:"",images:[],cat:"",tags:[],price:"",stock:0,offer:null,active:true,_cost:0,_buy:{units:"",packPrice:"",packs:1}}; }
 // Name search on the stock and inventory lists: hides rows in place so typed counts and focus stay.
 const nfHide = p => S.sq&&S.sq.trim()&&!(p.name+" "+(p.desc||"")).includes(S.sq.trim()) ? "hidden" : "";
+// Sold-out products the admin hid: gone from the shop, and folded away at the bottom of the stock and inventory lists.
+const tucked = p => p.active===false && (p.stock||0)<=0;
+const hideBtn = p => p.active===false ? `<button class="ghost" data-show="${p.id}">👁 إظهار</button>` : (p.stock||0)<=0 ? `<button class="ghost" data-hide="${p.id}">🙈 إخفاء</button>` : "";
+const tuckedHTML = (n,rows) => n?`<button class="ghost" style="width:100%;margin-top:12px" data-act="togglehidden" aria-expanded="${!!S.showHidden}">${S.showHidden?"▲ سكّر":"▼ اعرض"} المنتهية المخفية (${num(n)})</button>
+  <div class="list" id="hiddenbox" style="margin-top:10px" ${S.showHidden||(S.sq||"").trim()?"":"hidden"}>${rows}</div>`:"";
 function renderStock(){
   const e=S.editing;
   if(!e){
     const outQ={};
     S.orders.filter(o=>o.status==="out").forEach(o=>(o.items||[]).forEach(it=>outQ[it.id]=(outQ[it.id]||0)+(+it.qty||0)));
-    const shelf=p=>p.stock||0, low=S.products.filter(p=>shelf(p)<=3);
+    const shelf=p=>p.stock||0, low=S.products.filter(p=>shelf(p)<=3&&!tucked(p)), hid=S.products.filter(tucked);
     const outN=Object.values(outQ).reduce((a,b)=>a+b,0);
+    const row=p=>{ const c=unitCost(p.id), m=priceOf(p)-c; return `
+        <div class="item" data-name="${esc(p.name)}" ${nfHide(p)}><span class="thumb">${pic(p)}</span>
+          <div class="nm"><b>${esc(p.name)}</b><div class="muted" style="font-size:.85rem">${esc(p.cat||"")} · <span class="${shelf(p)<=3?"low":""}">المخزون ${num(shelf(p))}</span>${outQ[p.id]?` · <b style="color:var(--bad)">🛵 ${num(outQ[p.id])} بالتوصيل</b>`:""}${p.active===false?" · مخفي":""}</div>
+            <div class="margin ${m>0?"good":"bad"}">بيع ${money(priceOf(p))} · تكلفة ${money(c)} · ربح ${money(m)}</div></div>
+          <div style="display:flex;flex-direction:column;gap:6px"><button class="ghost" data-edit="${p.id}">تعديل</button>${hideBtn(p)}</div></div>`; };
     $("#view").innerHTML=`<div class="row"><h2>البضاعة</h2><button class="cartbtn" data-act="new">+ صنف جديد</button></div>
       ${low.length?`<p class="low">⚠️ ${num(low.length)} أصناف قربت تخلص أو خلصت.</p>`:""}
       ${outN?`<p class="muted">🛵 في ${num(outN)} حبة طالعة بالتوصيل، ومش محسوبة بالمخزون اللي تحت.</p>`:""}
       <input class="search namefilter" type="search" placeholder="🔍 دوّر على صنف بالاسم..." value="${esc(S.sq||"")}">
-      <div class="list">${S.products.map(p=>{ const c=unitCost(p.id), m=priceOf(p)-c; return `
-        <div class="item" data-name="${esc(p.name)}" ${nfHide(p)}><span class="thumb">${pic(p)}</span>
-          <div class="nm"><b>${esc(p.name)}</b><div class="muted" style="font-size:.85rem">${esc(p.cat||"")} · <span class="${shelf(p)<=3?"low":""}">المخزون ${num(shelf(p))}</span>${outQ[p.id]?` · <b style="color:var(--bad)">🛵 ${num(outQ[p.id])} بالتوصيل</b>`:""}${p.active===false?" · مخفي":""}</div>
-            <div class="margin ${m>0?"good":"bad"}">بيع ${money(priceOf(p))} · تكلفة ${money(c)} · ربح ${money(m)}</div></div>
-          <button class="ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("")||`<div class="empty"><div class="big">📦</div>ما في بضاعة لسا.<br>كبس "+ صنف جديد" لتضيف أول صنف.</div>`}</div>`;
+      <div class="list">${S.products.filter(p=>!tucked(p)).map(row).join("")||(hid.length?"":`<div class="empty"><div class="big">📦</div>ما في بضاعة لسا.<br>كبس "+ صنف جديد" لتضيف أول صنف.</div>`)}</div>
+      ${tuckedHTML(hid.length,hid.map(row).join(""))}`;
     return;
   }
   const b=e._buy, units=(+b.units||0)*(+b.packs||0), packUnit = (+b.units>0&&+b.packPrice>=0&&b.packPrice!=="") ? (+b.packPrice)/(+b.units) : null;
@@ -766,12 +775,8 @@ function renderInventory(){
   const rows=S.products.map(p=>{ const list=(S.costs[p.id]||{}).purchases||[]; return {p, bought:list.reduce((a,x)=>a+(+x.units||0)*(+x.packs||1),0), sold:sold[p.id]||0, out:out[p.id]||0, stock:p.stock||0, cost:unitCost(p.id)}; }).sort((a,b)=>(a.stock<=0)-(b.stock<=0));
   const pcs=rows.reduce((a,r)=>a+r.stock,0), vCost=rows.reduce((a,r)=>a+r.stock*r.cost,0), vSale=rows.reduce((a,r)=>a+r.stock*priceOf(r.p),0);
   const changed=rows.filter(r=>S.count[r.p.id]!==undefined&&S.count[r.p.id]!==""&&+S.count[r.p.id]!==r.stock);
-  $("#view").innerHTML=`<h2>الجرد والمخزون</h2>
-    <div class="stats"><div class="stat"><b>${num(pcs)}</b>حبة بالرفوف</div><div class="stat"><b>${money(vCost)}</b>قيمتها بالتكلفة</div>
-      <div class="stat"><b>${money(vSale)}</b>قيمتها بسعر البيع</div><div class="stat profit"><b>${money(vSale-vCost)}</b>ربح متوقع</div></div>
-    <p class="muted" style="font-size:.9rem">عدّ اللي عالرف واكتبه بخانة "العدد". إذا في فرق بيبين، وبتقدر تعتمد الجرد عشان يصير المخزون مثل العدد. الطالع بالتوصيل مش محسوب بالمخزون.</p>
-    <input class="search namefilter" type="search" placeholder="🔍 دوّر على صنف بالاسم..." value="${esc(S.sq||"")}">
-    <div class="list">${rows.map(r=>`<div class="item" data-name="${esc(r.p.name)}" style="flex-wrap:wrap" ${nfHide(r.p)}>
+  const hid=rows.filter(r=>tucked(r.p));
+  const row=r=>`<div class="item" data-name="${esc(r.p.name)}" style="flex-wrap:wrap" ${nfHide(r.p)}>
       <span class="thumb">${pic(r.p)}</span>
       <div class="nm"><b>${esc(r.p.name)}</b>
         <div class="muted" style="font-size:.85rem">اشتريت ${num(r.bought)} · انباع ${num(r.sold)}${r.out?` · <b style="color:var(--bad)">🛵 ${num(r.out)} بالتوصيل</b>`:""}</div>
@@ -780,7 +785,14 @@ function renderInventory(){
       <div style="flex-basis:100%;display:flex;align-items:center;gap:10px;justify-content:flex-end">
         <span id="cd-${r.p.id}" style="font-size:.9rem">${countDiffHTML(r.p)}</span>
         <label style="flex-direction:row;align-items:center;gap:6px;font-size:.9rem">العدد<input type="number" min="0" inputmode="numeric" data-count="${r.p.id}" value="${esc(S.count[r.p.id]??"")}" style="width:80px;text-align:center"></label></div>
-    </div>`).join("")||'<div class="empty">ما في أصناف.</div>'}</div>
+    </div>`;
+  $("#view").innerHTML=`<h2>الجرد والمخزون</h2>
+    <div class="stats"><div class="stat"><b>${num(pcs)}</b>حبة بالرفوف</div><div class="stat"><b>${money(vCost)}</b>قيمتها بالتكلفة</div>
+      <div class="stat"><b>${money(vSale)}</b>قيمتها بسعر البيع</div><div class="stat profit"><b>${money(vSale-vCost)}</b>ربح متوقع</div></div>
+    <p class="muted" style="font-size:.9rem">عدّ اللي عالرف واكتبه بخانة "العدد". إذا في فرق بيبين، وبتقدر تعتمد الجرد عشان يصير المخزون مثل العدد. الطالع بالتوصيل مش محسوب بالمخزون.</p>
+    <input class="search namefilter" type="search" placeholder="🔍 دوّر على صنف بالاسم..." value="${esc(S.sq||"")}">
+    <div class="list">${rows.filter(r=>!tucked(r.p)).map(row).join("")||(hid.length?"":'<div class="empty">ما في أصناف.</div>')}</div>
+    ${tuckedHTML(hid.length,hid.map(row).join(""))}
     <div class="panel" style="margin-top:12px" id="countbar">${countBarHTML(changed)}</div>`;
 }
 function countBarHTML(changed){
@@ -1195,7 +1207,8 @@ document.addEventListener("input", ev=>{
   if(ev.target.id==="posn"&&S.sheet){ S.sheet.name=ev.target.value; return; }
   if(ev.target.id==="posnote"&&S.sheet){ S.sheet.note=ev.target.value; return; }
   if(ev.target.classList.contains("namefilter")){ S.sq=ev.target.value; const q=S.sq.trim();
-    ev.target.parentNode.querySelectorAll(".list > .item[data-name]").forEach(el=>{ el.hidden=!!q&&!el.dataset.name.includes(q); }); return; }
+    ev.target.parentNode.querySelectorAll(".list > .item[data-name]").forEach(el=>{ el.hidden=!!q&&!el.dataset.name.includes(q); });
+    const hb=$("#hiddenbox"); if(hb) hb.hidden=!q&&!S.showHidden; return; }
   if(ev.target.id==="oq"){ S.oq=ev.target.value; const pos=ev.target.selectionStart; renderOrders(); const q=$("#oq"); q.focus(); q.setSelectionRange(pos,pos); return; }
   if(ev.target.id==="q"){ S.q=ev.target.value; if(S.q.trim()){ S.cat=""; S.tag=""; S.offersOnly=false; S.newOnly=false; } const pos=ev.target.selectionStart; renderShop(); const q=$("#q"); q.focus(); q.setSelectionRange(pos,pos); }
   if(S.editing && ["bu","bp","bk","pp","ps","pk"].includes(ev.target.id)){
@@ -1264,6 +1277,9 @@ document.addEventListener("click", async ev=>{
       render(); return toast(`انحذف الشراء. المخزون صار ${num(newStock)}`+(removed>oldStock?" (كان أقل من الكمية المحذوفة)":"")); }
     if(d.inc||d.dec){ const id=d.inc||d.dec, p=S.products.find(x=>x.id===id); if(d.inc&&p&&(S.cart[id]||0)>=p.stock) return toast("ما في كمية أكثر من هيك"); S.cart[id]=Math.min((S.cart[id]||0)+(d.inc?1:-1), p?p.stock:0); if(S.cart[id]<=0) delete S.cart[id]; saveCart(); return render(); }
     if(d.edit){ closeSheet(); S.tab="stock"; const p=S.products.find(x=>x.id===d.edit); S.editing={...blankProduct(),...JSON.parse(JSON.stringify(p)),_cost:unitCost(p.id),_buy:{units:"",packPrice:"",packs:1}}; window.scrollTo(0,0); return render(); }
+    if(d.hide||d.show){ const id=d.hide||d.show, y=window.scrollY; t.disabled=true; await soon(store.setActive(id,!!d.show)); render(); window.scrollTo(0,y);
+      return toast(d.show?"رجع الصنف ظاهر بالدكان":"انخفى الصنف. بتلاقيه تحت بصفحة البضاعة"); }
+    if(d.act==="togglehidden"){ S.showHidden=!S.showHidden; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
     if(d.emoji){ readProductForm(); S.editing.emoji=S.editing.emoji===d.emoji?"":d.emoji; return renderStock(); }
     if(d.delimg!==undefined){ readProductForm(); S.editing.images.splice(+d.delimg,1); return renderStock(); }
     if(d.status){ const [id,st]=d.status.split(":"); const o=S.orders.find(x=>x.id===id), wasOut=takenOut(o); t.disabled=true; await soon(store.setStatus({...o},st)); render(); return toast({new:"رجع جديد",out:"طلع للتوصيل وانخصم من المخزون",done:"وصل ✅",cancel:"انلغى الطلب"}[st]+(wasOut&&!OUT_STATES.includes(st)?" ورجعت الكمية للمخزون":"")); }
